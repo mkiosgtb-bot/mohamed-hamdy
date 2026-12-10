@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة المبيعات والمشتريات</title>
+    <link rel="stylesheet" href="css/all.min.css">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <header class="top-bar">
+        <div class="brand"><i class="bi bi-layers-fill"></i> نظام الإدارة الذكي</div>
+        <nav class="tabs">
+            <button class="tab-btn active" onclick="openTab('purchases', this)"><i class="bi bi-bag-plus"></i> المشتريات</button>
+            <button class="tab-btn" onclick="openTab('sales', this)"><i class="bi bi-cart-check"></i> المبيعات</button>
+            <button class="tab-btn" onclick="openTab('saleReturns', this)"><i class="bi bi-arrow-return-left"></i> مرتجع بيع</button>
+            <button class="tab-btn" onclick="openTab('purchaseReturns', this)"><i class="bi bi-arrow-return-right"></i> مرتجع مشتريات</button>
+            <button class="tab-btn" onclick="openTab('inventory', this)"><i class="bi bi-box-seam"></i> المخزن</button>
+            <button class="tab-btn" onclick="openTab('customers', this)"><i class="bi bi-person-check"></i> العملاء</button>
+            <button class="tab-btn" onclick="openTab('suppliers', this)"><i class="bi bi-truck"></i> الموردين</button>
+            <button class="tab-btn" onclick="openTab('treasury', this)"><i class="bi bi-wallet2"></i> الخزينة والأرباح</button>
+            <button class="tab-btn" onclick="openTab('employees', this)"><i class="bi bi-person-badge"></i> العمال</button>
+        </nav>
+        <div class="backup-actions">
+            <button onclick="exportBackup()"><i class="bi bi-cloud-download"></i> نسخ</button>
+            <label class="import-btn"><i class="bi bi-cloud-upload"></i> استعادة<input type="file" id="importFile" hidden onchange="importBackup(event)"></label>
+        </div>
+    </header>
+
+    <datalist id="customersDatalist"></datalist>
+    <datalist id="suppliersDatalist"></datalist>
+    <datalist id="productsDatalist"></datalist>
+
+    <main class="container-fluid">
+
+        <!-- 1. تبويب المشتريات -->
+        <section id="purchases" class="tab-content active">
+            <div class="section-header">
+                <h2><i class="bi bi-bag-plus"></i> فاتورة مشتريات (تُرحّل تلقائياً للمخزن وتبقى ثابتة)</h2>
+                <div class="invoice-meta">
+                    <div class="field-group">
+                        <label>اسم المورد / الطرف</label>
+                        <input type="text" id="purchaseParty" list="suppliersDatalist" placeholder="اكتب اسم المورد...">
+                    </div>
+                    <div class="field-group" style="max-width: 175px;">
+                        <label>رقم الفاتورة</label>
+                        <div style="display:flex; gap:4px;">
+                            <input type="number" id="purchaseLedger" value="1" min="1" oninput="loadPageToCart('purchase')" onchange="loadPageToCart('purchase')" style="width:85px; font-weight:bold;">
+                            <button type="button" class="btn-primary" onclick="startNewPage('purchase')">+ جديد</button>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label>المخزن</label>
+                        <select id="purchaseWarehouse" onchange="lookupProduct('purchase')">
+                            <option value="main">المخزن الرئيسي</option>
+                            <option value="sub">المخزن الفرعي (2)</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label>طريقة الدفع</label>
+                        <select id="purchasePayment">
+                            <option value="cash">كاش</option>
+                            <option value="vodafone">فودافون كاش</option>
+                            <option value="instapay">إنستا باي</option>
+                            <option value="credit">آجل</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label>المدفوع</label>
+                        <input type="number" id="purchasePaid" placeholder="كامل المبلغ">
+                    </div>
+                </div>
+            </div>
+
+            <div class="quick-entry-bar purchase-bar">
+                <div class="entry-item">
+                    <label>الكود (تلقائي / Enter)</label>
+                    <input type="text" id="purchase_code" oninput="lookupProduct('purchase')" onkeydown="stepEnter(event, 'purchase_name')" placeholder="كود تلقائي...">
+                </div>
+                <div class="entry-item wide">
+                    <label>اسم الصنف (اكتب لتوليد الكود)</label>
+                    <input type="text" id="purchase_name" list="productsDatalist" oninput="handlePurchaseNameInput()" onkeydown="stepEnter(event, 'purchase_qty')" placeholder="اكتب اسم الصنف...">
+                </div>
+                <div class="entry-item small">
+                    <label>الرصيد</label>
+                    <input type="text" id="purchase_stock" readonly placeholder="0">
+                </div>
+                <div class="entry-item small">
+                    <label>الكمية</label>
+                    <input type="number" id="purchase_qty" value="1" min="1" onkeydown="stepEnter(event, 'purchase_buyPrice')">
+                </div>
+                <div class="entry-item">
+                    <label>سعر الشراء</label>
+                    <input type="number" id="purchase_buyPrice" onkeydown="stepEnter(event, 'purchase_wholesalePrice')">
+                </div>
+                <div class="entry-item">
+                    <label>سعر الجملة</label>
+                    <input type="number" id="purchase_wholesalePrice" onkeydown="stepEnter(event, 'purchase_sellPrice')">
+                </div>
+                <div class="entry-item">
+                    <label>سعر البيع (قطاعي)</label>
+                    <input type="number" id="purchase_sellPrice" onkeydown="stepEnter(event, 'purchase_discount')">
+                </div>
+                <div class="entry-item small">
+                    <label>الخصم (ج.م)</label>
+                    <input type="number" id="purchase_discount" value="0" onkeydown="stepEnter(event, 'ADD_purchase')">
+                </div>
+                <button class="btn-add-row" onclick="addEntryToCart('purchase')"><i class="bi bi-plus-lg"></i> إضافة</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>الكود</th>
+                        <th>اسم الصنف</th>
+                        <th>الكمية</th>
+                        <th>سعر الشراء</th>
+                        <th>سعر الجملة</th>
+                        <th>سعر البيع</th>
+                        <th>الخصم</th>
+                        <th>صافي الشراء</th>
+                        <th>تعديل</th>
+                        <th>حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="purchaseItemsBody"></tbody>
+            </table>
+        </section>
+        <!-- 2. تبويب المبيعات -->
+        <section id="sales" class="tab-content">
+            <div class="section-header">
+                <h2><i class="bi bi-cart-check"></i> فاتورة مبيعات</h2>
+                <div class="invoice-meta">
+                    <div class="field-group">
+                        <label>اسم العميل</label>
+                        <input type="text" id="saleParty" list="customersDatalist" placeholder="اكتب اسم العميل...">
+                    </div>
+                    <div class="field-group" style="max-width: 175px;">
+                        <label>رقم الفاتورة</label>
+                        <div style="display:flex; gap:4px;">
+                            <input type="number" id="saleLedger" value="1" min="1" oninput="loadPageToCart('sale')" onchange="loadPageToCart('sale')" style="width:85px; font-weight:bold;">
+                            <button type="button" class="btn-primary" onclick="startNewPage('sale')">+ جديد</button>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label>المخزن</label>
+                        <select id="saleWarehouse" onchange="lookupProduct('sale')">
+                            <option value="main">المخزن الرئيسي</option>
+                            <option value="sub">المخزن الفرعي (2)</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label>نوع البيع</label>
+                        <select id="salePriceType" onchange="lookupProduct('sale')">
+                            <option value="retail">سعر القطاعي</option>
+                            <option value="wholesale">سعر الجملة</option>
+                        </select>
+                    </div>
+                    <div class="field-group" style="max-width: 185px;">
+                        <label>تكلفة القطعة (سري)</label>
+                        <div style="display:flex; gap:4px; align-items:center;">
+                            <button type="button" id="toggleCostBtn" class="btn-primary" onclick="toggleSaleCost()" style="padding: 8px 10px;" title="إظهار/إخفاء سعر الشراء">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                            <input type="text" id="sale_secretCost" readonly placeholder="مخفي" style="display:none; background:#fef2f2; color:#dc2626; font-weight:bold; text-align:center;">
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label>المدفوع (اختياري)</label>
+                        <input type="number" id="salePaid" placeholder="كامل المبلغ">
+                    </div>
+                </div>
+            </div>
+
+            <div class="quick-entry-bar">
+                <div class="entry-item">
+                    <label>الكود (Enter)</label>
+                    <input type="text" id="sale_code" oninput="lookupProduct('sale')" onkeydown="stepEnter(event, 'sale_qty')" placeholder="الكود...">
+                </div>
+                <div class="entry-item wide">
+                    <label>اسم الصنف (اكتب أو اختر)</label>
+                    <input type="text" id="sale_name" list="productsDatalist" oninput="lookupProductByName('sale')" onkeydown="stepEnter(event, 'sale_qty')" placeholder="اكتب اسم الصنف...">
+                </div>
+                <div class="entry-item small">
+                    <label>الرصيد</label>
+                    <input type="text" id="sale_stock" readonly placeholder="0">
+                </div>
+                <div class="entry-item small">
+                    <label>الكمية</label>
+                    <input type="number" id="sale_qty" value="1" min="1" onkeydown="stepEnter(event, 'sale_price')">
+                </div>
+                <div class="entry-item">
+                    <label>سعر البيع</label>
+                    <input type="number" id="sale_price" onkeydown="stepEnter(event, 'sale_discount')">
+                </div>
+                <div class="entry-item small">
+                    <label>الخصم (ج.م)</label>
+                    <input type="number" id="sale_discount" value="0" onkeydown="stepEnter(event, 'ADD_sale')">
+                </div>
+                <div class="entry-item">
+                    <label>طريقة الدفع</label>
+                    <select id="salePayment">
+                        <option value="cash">كاش</option>
+                        <option value="vodafone">فودافون كاش</option>
+                        <option value="instapay">إنستا باي</option>
+                        <option value="credit">آجل</option>
+                    </select>
+                </div>
+                <button class="btn-add-row" onclick="addEntryToCart('sale')"><i class="bi bi-plus-lg"></i> إضافة</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>الكود</th>
+                        <th>اسم الصنف</th>
+                        <th>الكمية</th>
+                        <th>سعر البيع</th>
+                        <th>الخصم</th>
+                        <th>الصافي</th>
+                        <th>حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="saleItemsBody"></tbody>
+            </table>
+        </section>
+        <!-- 3. تبويب مرتجع بيع -->
+        <section id="saleReturns" class="tab-content">
+            <div class="section-header">
+                <h2><i class="bi bi-arrow-return-left"></i> فاتورة مرتجع مبيعات (من عميل)</h2>
+                <div class="invoice-meta">
+                    <div class="field-group">
+                        <label>اسم العميل</label>
+                        <input type="text" id="saleReturnParty" list="customersDatalist" placeholder="اكتب اسم العميل...">
+                    </div>
+                    <div class="field-group" style="max-width: 175px;">
+                        <label>رقم الفاتورة</label>
+                        <div style="display:flex; gap:4px;">
+                            <input type="number" id="saleReturnLedger" value="1" min="1" oninput="loadPageToCart('saleReturn')" onchange="loadPageToCart('saleReturn')" style="width:85px; font-weight:bold;">
+                            <button type="button" class="btn-primary" onclick="startNewPage('saleReturn')">+ جديد</button>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label>المخزن المستلم</label>
+                        <select id="saleReturnWarehouse" onchange="lookupProduct('saleReturn')">
+                            <option value="main">المخزن الرئيسي</option>
+                            <option value="sub">المخزن الفرعي (2)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="quick-entry-bar return-bar">
+                <div class="entry-item">
+                    <label>الكود (Enter)</label>
+                    <input type="text" id="saleReturn_code" oninput="lookupProduct('saleReturn')" onkeydown="stepEnter(event, 'saleReturn_qty')" placeholder="الكود...">
+                </div>
+                <div class="entry-item wide">
+                    <label>اسم الصنف (اكتب أو اختر)</label>
+                    <input type="text" id="saleReturn_name" list="productsDatalist" oninput="lookupProductByName('saleReturn')" onkeydown="stepEnter(event, 'saleReturn_qty')" placeholder="اكتب اسم الصنف...">
+                </div>
+                <div class="entry-item small">
+                    <label>الرصيد</label>
+                    <input type="text" id="saleReturn_stock" readonly placeholder="0">
+                </div>
+                <div class="entry-item small">
+                    <label>الكمية</label>
+                    <input type="number" id="saleReturn_qty" value="1" min="1" onkeydown="stepEnter(event, 'saleReturn_price')">
+                </div>
+                <div class="entry-item">
+                    <label>سعر البيع</label>
+                    <input type="number" id="saleReturn_price" onkeydown="stepEnter(event, 'saleReturn_discount')">
+                </div>
+                <div class="entry-item small">
+                    <label>الخصم (ج.م)</label>
+                    <input type="number" id="saleReturn_discount" value="0" onkeydown="stepEnter(event, 'ADD_saleReturn')">
+                </div>
+                <div class="entry-item">
+                    <label>طريقة رد المبلغ</label>
+                    <select id="saleReturnPayment">
+                        <option value="cash">كاش</option>
+                        <option value="vodafone">فودافون كاش</option>
+                        <option value="instapay">إنستا باي</option>
+                        <option value="credit">آجل (خصم من العميل)</option>
+                    </select>
+                </div>
+                <button class="btn-add-row" onclick="addEntryToCart('saleReturn')"><i class="bi bi-plus-lg"></i> إضافة</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>الكود</th>
+                        <th>اسم الصنف</th>
+                        <th>الكمية</th>
+                        <th>سعر البيع</th>
+                        <th>الخصم</th>
+                        <th>الصافي</th>
+                        <th>حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="saleReturnItemsBody"></tbody>
+            </table>
+        </section>
+
+        <!-- 4. تبويب مرتجع مشتريات -->
+        <section id="purchaseReturns" class="tab-content">
+            <div class="section-header">
+                <h2><i class="bi bi-arrow-return-right"></i> فاتورة مرتجع مشتريات (إلى مورد)</h2>
+                <div class="invoice-meta">
+                    <div class="field-group">
+                        <label>اسم المورد</label>
+                        <input type="text" id="purchaseReturnParty" list="suppliersDatalist" placeholder="اكتب اسم المورد...">
+                    </div>
+                    <div class="field-group" style="max-width: 175px;">
+                        <label>رقم الفاتورة</label>
+                        <div style="display:flex; gap:4px;">
+                            <input type="number" id="purchaseReturnLedger" value="1" min="1" oninput="loadPageToCart('purchaseReturn')" onchange="loadPageToCart('purchaseReturn')" style="width:85px; font-weight:bold;">
+                            <button type="button" class="btn-primary" onclick="startNewPage('purchaseReturn')">+ جديد</button>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label>المخزن المنصرف</label>
+                        <select id="purchaseReturnWarehouse" onchange="lookupProduct('purchaseReturn')">
+                            <option value="main">المخزن الرئيسي</option>
+                            <option value="sub">المخزن الفرعي (2)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="quick-entry-bar return-bar">
+                <div class="entry-item">
+                    <label>الكود (Enter)</label>
+                    <input type="text" id="purchaseReturn_code" oninput="lookupProduct('purchaseReturn')" onkeydown="stepEnter(event, 'purchaseReturn_qty')" placeholder="الكود...">
+                </div>
+                <div class="entry-item wide">
+                    <label>اسم الصنف (اكتب أو اختر)</label>
+                    <input type="text" id="purchaseReturn_name" list="productsDatalist" oninput="lookupProductByName('purchaseReturn')" onkeydown="stepEnter(event, 'purchaseReturn_qty')" placeholder="اكتب اسم الصنف...">
+                </div>
+                <div class="entry-item small">
+                    <label>الرصيد</label>
+                    <input type="text" id="purchaseReturn_stock" readonly placeholder="0">
+                </div>
+                <div class="entry-item small">
+                    <label>الكمية</label>
+                    <input type="number" id="purchaseReturn_qty" value="1" min="1" onkeydown="stepEnter(event, 'purchaseReturn_price')">
+                </div>
+                <div class="entry-item">
+                    <label>سعر الشراء</label>
+                    <input type="number" id="purchaseReturn_price" onkeydown="stepEnter(event, 'purchaseReturn_discount')">
+                </div>
+                <div class="entry-item small">
+                    <label>الخصم (ج.م)</label>
+                    <input type="number" id="purchaseReturn_discount" value="0" onkeydown="stepEnter(event, 'ADD_purchaseReturn')">
+                </div>
+                <div class="entry-item">
+                    <label>طريقة الاسترداد</label>
+                    <select id="purchaseReturnPayment">
+                        <option value="cash">كاش</option>
+                        <option value="vodafone">فودافون كاش</option>
+                        <option value="instapay">إنستا باي</option>
+                        <option value="credit">آجل (خصم من المورد)</option>
+                    </select>
+                </div>
+                <button class="btn-add-row" onclick="addEntryToCart('purchaseReturn')"><i class="bi bi-plus-lg"></i> إضافة</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>الكود</th>
+                        <th>اسم الصنف</th>
+                        <th>الكمية</th>
+                        <th>سعر الشراء</th>
+                        <th>الخصم</th>
+                        <th>الصافي</th>
+                        <th>حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="purchaseReturnItemsBody"></tbody>
+            </table>
+        </section>
+        <!-- 5. تبويب المخزن -->
+        <section id="inventory" class="tab-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; flex-wrap:wrap; gap:10px;">
+                <h2 style="margin:0;"><i class="bi bi-box-seam"></i> إدارة المخزن وحركة الأصناف</h2>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="btnInvStockView" class="btn-save" onclick="switchInventoryView('stock')">
+                        <i class="bi bi-grid-3x3-gap"></i> بيانات الأصناف والأرصدة
+                    </button>
+                    <button type="button" id="btnInvHistoryView" class="btn-primary" onclick="switchInventoryView('history')">
+                        <i class="bi bi-clock-history"></i> حركة الأصناف (الموردين والتواريخ)
+                    </button>
+                </div>
+            </div>
+
+            <!-- القسم الأول: بيانات الأصناف والأرصدة والتكلفة -->
+            <div id="invStockSection">
+                <div class="form-row" style="margin-bottom: 12px;">
+                    <input type="text" id="inventorySearch" style="width: 100%;" placeholder="ابحث بالكود أو اسم الصنف..." oninput="filterInventory()">
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>الكود</th>
+                            <th>اسم الصنف</th>
+                            <th>المخزن الرئيسي</th>
+                            <th>المخزن الفرعي</th>
+                            <th>إجمالي الرصيد</th>
+                            <th>سعر الشراء</th>
+                            <th>سعر الجملة</th>
+                            <th>سعر البيع</th>
+                            <th>إجمالي التكلفة</th>
+                            <th>تعديل</th>
+                            <th>حذف</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryBody"></tbody>
+                </table>
+            </div>
+
+            <!-- القسم الثاني: حركة الأصناف مع زر الطباعة وأزرار التعديل والحذف -->
+            <div id="invHistorySection" style="display:none;">
+                <div class="form-row" style="margin-bottom: 12px;">
+                    <div style="flex: 2;">
+                        <input type="text" id="itemHistorySearch" style="width: 100%;" placeholder="ابحث باسم الصنف، الكود، أو اسم المورد/العميل..." oninput="renderItemHistory()">
+                    </div>
+                    <div style="flex: 1;">
+                        <select id="itemHistoryTypeFilter" style="width: 100%;" onchange="renderItemHistory()">
+                            <option value="">كل الحركات (شراء وبيع ومرتجع)</option>
+                            <option value="مشتريات">المشتريات فقط (اشتريت من مين)</option>
+                            <option value="مبيعات">المبيعات فقط (بعت لمين)</option>
+                            <option value="مرتجع مبيعات">مرتجع مبيعات</option>
+                            <option value="مرتجع مشتريات">مرتجع مشتريات</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn-primary" onclick="printItemHistory()" style="padding: 10px 16px;">
+                        <i class="bi bi-printer"></i> طباعة حركة الأصناف
+                    </button>
+                </div>
+                <div id="itemHistoryTableWrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>نوع الحركة</th>
+                                <th>رقم الفاتورة</th>
+                                <th>الطرف (المورد / العميل)</th>
+                                <th>الكود</th>
+                                <th>اسم الصنف</th>
+                                <th>الكمية</th>
+                                <th>السعر</th>
+                                <th>الإجمالي</th>
+                                <th class="no-print">تعديل</th>
+                                <th class="no-print">حذف</th>
+                            </tr>
+                        </thead>
+                        <tbody id="itemHistoryBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <!-- 6. تبويب العملاء -->
+        <section id="customers" class="tab-content">
+            <h2><i class="bi bi-person-check"></i> حسابات العملاء</h2>
+            <div class="form-row">
+                <input type="text" id="custName" placeholder="اسم العميل">
+                <input type="text" id="custPhone" placeholder="رقم الهاتف">
+                <input type="number" id="custBalance" placeholder="رصيد افتتاحي عليه (آجل)">
+                <button class="btn-primary" onclick="addParty('customer')"><i class="bi bi-person-plus"></i> إضافة عميل</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>اسم العميل</th>
+                        <th>الهاتف</th>
+                        <th>الرصيد المتبقي عليه (آجل)</th>
+                        <th>كشف الحساب</th>
+                        <th>تحصيل نقدية / محفظة</th>
+                        <th>حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="customersBody"></tbody>
+            </table>
+        </section>
+
+        <!-- 7. تبويب الموردين -->
+        <section id="suppliers" class="tab-content">
+            <h2><i class="bi bi-truck"></i> حسابات الموردين</h2>
+            <div class="form-row">
+                <input type="text" id="suppName" placeholder="اسم المورد">
+                <input type="text" id="suppPhone" placeholder="رقم الهاتف">
+                <input type="number" id="suppBalance" placeholder="رصيد افتتاحي له (آجل)">
+                <button class="btn-primary" onclick="addParty('supplier')"><i class="bi bi-person-plus"></i> إضافة مورد</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>اسم المورد</th>
+                        <th>الهاتف</th>
+                        <th>الرصيد المتبقي له (آجل)</th>
+                        <th>كشف الحساب</th>
+                        <th>سداد نقدية / محفظة</th>
+                        <th>حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="suppliersBody"></tbody>
+            </table>
+        </section>
+
+        <!-- 8. تبويب الخزينة وصافي الربح الفعلي -->
+        <section id="treasury" class="tab-content">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; flex-wrap:wrap; gap:10px;">
+                <h2 style="margin:0;"><i class="bi bi-wallet2"></i> الخزينة والمرتجعات وصافي الربح الفعلي</h2>
+                <button class="btn-clear" onclick="resetAllTreasuryAndProfit()" style="padding:10px 18px; font-weight:bold;">
+                    <i class="bi bi-arrow-repeat"></i> ريفرش شامل (تصفير الخزينة والمرتجعات والأرباح لبداية 30 يوم)
+                </button>
+            </div>
+            <div class="cards-grid">
+                <div class="card cash"><h3><i class="bi bi-cash-stack"></i> كاش (الدرج)</h3><p id="balCash">0.00 ج.م</p></div>
+                <div class="card vodafone"><h3><i class="bi bi-phone"></i> فودافون كاش</h3><p id="balVodafone">0.00 ج.م</p></div>
+                <div class="card instapay"><h3><i class="bi bi-bank"></i> إنستا باي</h3><p id="balInstapay">0.00 ج.م</p></div>
+                <div class="card" style="background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff;">
+                    <h3><i class="bi bi-arrow-return-left"></i> إجمالي المرتجعات</h3>
+                    <p id="totalReturnsDisplay">0.00 ج.م</p>
+                </div>
+                <div class="card total">
+                    <h3><i class="bi bi-graph-up-arrow"></i> صافي الربح الفعلي (تلقائي)</h3>
+                    <p id="monthlyProfitDisplay">0.00 ج.م</p>
+                    <button onclick="resetMonthlyProfit()" style="margin-top:8px; background:rgba(255,255,255,0.2); color:#fff; font-size:0.8rem; padding:5px 10px;">
+                        <i class="bi bi-arrow-clockwise"></i> تصفير الربح فقط
+                    </button>
+                </div>
+            </div>
+            <div class="form-row">
+                <select id="transType">
+                    <option value="in">إيداع / رصيد افتتاحي</option>
+                    <option value="out">مصروفات تشغيل (تُخصم من الربح)</option>
+                </select>
+                <select id="transMethod">
+                    <option value="cash">كاش</option>
+                    <option value="vodafone">فودافون كاش</option>
+                    <option value="instapay">إنستا باي</option>
+                </select>
+                <input type="number" id="transAmount" placeholder="المبلغ">
+                <input type="text" id="transNote" placeholder="البيان / ملاحظات">
+                <button class="btn-primary" onclick="addTreasuryTransaction()"><i class="bi bi-check2-circle"></i> تسجيل حركة</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>التاريخ</th>
+                        <th>النوع</th>
+                        <th>طريقة الدفع</th>
+                        <th>المبلغ</th>
+                        <th>البيان</th>
+                        <th>حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="treasuryBody"></tbody>
+            </table>
+        </section>
+        <!-- 9. تبويب العمال -->
+        <section id="employees" class="tab-content">
+            <h2><i class="bi bi-person-badge"></i> شؤون العمال والمرتبات</h2>
+            <div class="form-row">
+                <input type="text" id="empName" placeholder="اسم العامل">
+                <input type="number" id="empSalary" placeholder="المرتب الشهري الثابت">
+                <button class="btn-primary" onclick="addEmployee()"><i class="bi bi-plus-circle"></i> إضافة عامل</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>اسم العامل</th>
+                        <th>المرتب الثابت</th>
+                        <th>أيام الغياب</th>
+                        <th>السُلف المسحوبة</th>
+                        <th>صافي المستحق</th>
+                        <th>إجراءات سريعة</th>
+                    </tr>
+                </thead>
+                <tbody id="employeesBody"></tbody>
+            </table>
+        </section>
+
+    </main>
+
+    <!-- نافذة كشف الحساب التفصيلي للعميل أو المورد -->
+    <div id="partyModal" class="modal">
+        <div class="modal-content" style="max-width: 850px;">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:2px solid #eee; padding-bottom:10px; gap:10px; flex-wrap:wrap;">
+                <h3 id="modalPartyTitle" style="margin:0;">كشف حساب</h3>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <input type="number" id="modalPageSearch" min="1" placeholder="ابحث برقم الفاتورة..." oninput="filterPartyStatementByPage()" style="width:160px; border-color:#2563eb; background:#eff6ff;">
+                    <button class="btn-primary" onclick="printPartyStatement()"><i class="bi bi-printer"></i> طباعة كشف الحساب</button>
+                    <button class="btn-clear" onclick="resetCurrentPartyStatement()"><i class="bi bi-arrow-counterclockwise"></i> تصفير الحساب</button>
+                </div>
+            </div>
+            <div id="modalPartySummary" style="background:#f8fafc; padding:12px; border-radius:8px; margin-bottom:15px; display:flex; justify-content:space-around; font-weight:bold;"></div>
+            <div id="modalPartyDetails"></div>
+        </div>
+    </div>
+
+    <footer id="invoiceFooter" class="bottom-bar">
+        <div class="totals-info">
+            <span>عدد الأصناف: <strong id="footerCount">0</strong></span>
+            <span>إجمالي الخصم: <strong id="footerDiscount">0.00</strong> ج.م</span>
+            <span>صافي الفاتورة: <strong id="footerTotal">0.00</strong> ج.م</span>
+        </div>
+        <div class="footer-actions">
+            <button class="btn-save" onclick="saveCurrentInvoice()"><i class="bi bi-check-lg"></i> حفظ وترحيل الفاتورة</button>
+            <button class="btn-primary" onclick="printCurrentInvoice()"><i class="bi bi-printer"></i> طباعة</button>
+            <button class="btn-clear" onclick="clearCurrentCart()"><i class="bi bi-trash"></i> حذف الفاتورة</button>
+        </div>
+    </footer>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
