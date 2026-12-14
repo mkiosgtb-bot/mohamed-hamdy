@@ -6,58 +6,113 @@
 }
 
 body {
-    background-color: #eef2f6;
+    background-color: #f1f5f9;
     color: #1e293b;
-    padding-bottom: 85px;
+    padding-bottom: 95px;
+    overflow-x: hidden;
 }
 
-/* الشريط العلوي */
+/* الشريط العلوي المتطور */
 .top-bar {
-    background: linear-gradient(135deg, #0f172a, #1e3a8a);
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
     color: #fff;
-    padding: 12px 24px;
+    padding: 12px 20px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 12px;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+    position: sticky;
+    top: 0;
+    z-index: 500;
+}
+
+.header-main-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
 }
 
 .brand {
-    font-size: 1.25rem;
-    font-weight: bold;
+    font-size: 1.22rem;
+    font-weight: 800;
     display: flex;
     align-items: center;
     gap: 8px;
+    letter-spacing: 0.3px;
+}
+
+/* زرار الـ 3 شرط للموبايل */
+.mobile-menu-btn {
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 38px;
+    height: 34px;
+    padding: 8px 7px;
+    background: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.mobile-menu-btn span {
+    display: block;
+    width: 100%;
+    height: 3px;
+    background-color: #ffffff;
+    border-radius: 3px;
+    transition: all 0.25s ease;
+}
+
+.mobile-menu-btn.active span:nth-child(1) {
+    transform: translateY(7.5px) rotate(45deg);
+}
+
+.mobile-menu-btn.active span:nth-child(2) {
+    opacity: 0;
+}
+
+.mobile-menu-btn.active span:nth-child(3) {
+    transform: translateY(-7.5px) rotate(-45deg);
 }
 
 .tabs {
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
+    flex: 1;
+    justify-content: center;
 }
 
 .tab-btn {
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: #e2e8f0;
-    padding: 8px 13px;
+    padding: 8px 12px;
     border-radius: 8px;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     display: flex;
     align-items: center;
     gap: 6px;
-    transition: 0.2s;
+    transition: all 0.2s ease;
+    white-space: nowrap;
 }
 
-.tab-btn:hover,
+.tab-btn:hover {
+    background: rgba(59, 130, 246, 0.4);
+    color: #fff;
+}
+
 .tab-btn.active {
     background: #3b82f6;
     color: #fff;
-    border-color: #60a5fa;
+    border-color: #93c5fd;
     font-weight: bold;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.45);
 }
 
 .backup-actions {
@@ -69,32 +124,48 @@ body {
 .backup-actions button,
 .import-btn {
     background: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.2);
     color: #fff;
     padding: 7px 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     cursor: pointer;
     font-size: 0.85rem;
     display: flex;
     align-items: center;
     gap: 5px;
+    transition: 0.2s;
 }
 
-/* الحاوية بعرض الشاشة الكامل */
+.backup-actions button:hover,
+.import-btn:hover {
+    background: rgba(255, 255, 255, 0.28);
+}
+
+/* الحاوية الرئيسية */
 .container-fluid {
     width: 100%;
-    padding: 18px 24px;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 16px 20px;
 }
 
 .tab-content {
     display: none;
     background: #fff;
-    padding: 22px;
-    border-radius: 12px;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    padding: 20px;
+    border-radius: 14px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    border: 1px solid #e2e8f0;
 }
 
 .tab-content.active {
     display: block;
+    animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .section-header {
@@ -108,9 +179,10 @@ body {
     border-bottom: 2px solid #f1f5f9;
 }
 
-.section-header h2 {
+.section-header h2,
+.section-header h3 {
     color: #0f172a;
-    font-size: 1.35rem;
+    font-size: 1.2rem;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -118,8 +190,9 @@ body {
 
 .invoice-meta {
     display: flex;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
+    align-items: flex-end;
 }
 
 .field-group {
@@ -130,18 +203,18 @@ body {
 
 .field-group label {
     font-size: 0.8rem;
-    font-weight: bold;
+    font-weight: 700;
     color: #475569;
 }
 
-/* شريط الإدخال السريع المتدرج */
+/* شريط الإدخال السريع */
 .quick-entry-bar {
     display: flex;
     gap: 10px;
     background: #f8fafc;
     border: 2px solid #3b82f6;
     padding: 14px;
-    border-radius: 10px;
+    border-radius: 12px;
     margin-bottom: 18px;
     align-items: flex-end;
     flex-wrap: wrap;
@@ -177,18 +250,26 @@ body {
 
 .entry-item label {
     font-size: 0.82rem;
-    font-weight: bold;
+    font-weight: 700;
     color: #1e293b;
 }
 
-.entry-item input {
-    padding: 9px 10px;
+.entry-item input,
+.entry-item select,
+input,
+select {
+    padding: 9px 11px;
     border: 1px solid #cbd5e1;
-    border-radius: 6px;
+    border-radius: 8px;
     font-size: 0.95rem;
     font-weight: 600;
+    background: #fff;
+    transition: all 0.15s ease;
+}
+
+.entry-item input,
+.entry-item select {
     width: 100%;
-    transition: 0.15s;
 }
 
 .entry-item input[readonly] {
@@ -197,10 +278,12 @@ body {
     cursor: not-allowed;
 }
 
-.entry-item input:focus {
+.entry-item input:focus,
+input:focus,
+select:focus {
     outline: none;
     border-color: #2563eb;
-    background: #fef9c3;
+    background: #fefce8;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
 }
 
@@ -208,91 +291,71 @@ body {
     background: #1e3a8a;
     color: #fff;
     padding: 10px 18px;
-    border-radius: 6px;
-    height: 40px;
+    border-radius: 8px;
+    height: 41px;
     font-weight: bold;
     display: flex;
     align-items: center;
-    gap: 5px;
+    justify-content: center;
+    gap: 6px;
 }
 
-/* النماذج وحقول الإدخال */
+.btn-save-entry {
+    background: #16a34a;
+    color: #fff;
+}
+
 .form-row {
     display: flex;
     gap: 10px;
     margin: 15px 0;
     flex-wrap: wrap;
 }
-
-input,
-select {
-    padding: 9px 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    font-size: 0.95rem;
-}
-
-.search-bar {
-    position: relative;
-    margin-bottom: 12px;
-}
-
-.search-bar i {
-    position: absolute;
-    right: 12px;
-    top: 11px;
-    color: #64748b;
-}
-
-.search-bar input {
-    width: 100%;
-    padding-right: 35px;
-    background: #f8fafc;
-}
-
 /* الجداول */
 table {
     width: 100%;
     border-collapse: collapse;
     margin-top: 8px;
+    border-radius: 8px;
+    overflow: hidden;
 }
 
 th,
 td {
-    padding: 11px;
+    padding: 11px 8px;
     text-align: center;
     border-bottom: 1px solid #e2e8f0;
+    font-size: 0.92rem;
 }
 
 th {
     background: #1e293b;
     color: #fff;
-    font-weight: 600;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
 tr:hover {
     background: #f8fafc;
 }
 
-.clickable-name {
-    color: #2563eb;
-    font-weight: bold;
-    cursor: pointer;
-    text-decoration: underline;
-}
-
 /* الأزرار */
 button {
     cursor: pointer;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 8px 14px;
     font-weight: bold;
-    transition: 0.15s;
+    transition: all 0.15s ease;
 }
 
 button:hover {
-    opacity: 0.9;
+    opacity: 0.92;
+    transform: translateY(-1px);
+}
+
+button:active {
+    transform: translateY(0);
 }
 
 .btn-primary {
@@ -303,8 +366,8 @@ button:hover {
 .btn-save {
     background: #16a34a;
     color: #fff;
-    font-size: 1rem;
-    padding: 10px 22px;
+    font-size: 0.95rem;
+    padding: 9px 18px;
 }
 
 .btn-clear {
@@ -320,42 +383,86 @@ button:hover {
     color: #1e293b;
 }
 
-/* بطاقات الخزينة */
+/* بطاقات الخزينة وقائمة النقدية المنسدلة */
 .cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 15px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
     margin: 15px 0;
 }
 
 .card {
-    padding: 20px;
-    border-radius: 10px;
+    padding: 18px 14px;
+    border-radius: 12px;
     color: #fff;
     text-align: center;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+    position: relative;
+}
+
+.card h3 {
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
 }
 
 .card p {
-    font-size: 1.6rem;
-    font-weight: bold;
+    font-size: 1.5rem;
+    font-weight: 800;
     margin-top: 8px;
 }
 
 .card.cash {
-    background: #15803d;
-}
-
-.card.vodafone {
-    background: #dc2626;
-}
-
-.card.instapay {
-    background: #7e22ce;
+    background: linear-gradient(135deg, #16a34a, #15803d);
 }
 
 .card.total {
-    background: #1e3a8a;
+    background: linear-gradient(135deg, #1e3a8a, #172554);
+}
+
+.cash-dropdown-card {
+    cursor: pointer;
+    user-select: none;
+}
+
+.cash-dropdown-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    left: 0;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 10px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+    border: 2px solid #16a34a;
+    padding: 10px;
+    z-index: 200;
+    text-align: right;
+}
+
+.cash-dropdown-menu.open {
+    display: block;
+}
+
+.dropdown-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 6px;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 0.9rem;
+}
+
+.dropdown-row:last-child {
+    border-bottom: none;
+}
+
+.dropdown-row strong {
+    color: #15803d;
+    font-size: 0.95rem;
 }
 
 /* الشريط السفلي اللحظي */
@@ -366,23 +473,26 @@ button:hover {
     right: 0;
     background: #0f172a;
     color: #fff;
-    padding: 12px 28px;
+    padding: 12px 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.2);
+    flex-wrap: wrap;
+    gap: 10px;
+    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.22);
     z-index: 100;
 }
 
 .totals-info {
     display: flex;
-    gap: 28px;
-    font-size: 1.05rem;
+    gap: 22px;
+    font-size: 1rem;
+    flex-wrap: wrap;
 }
 
 .totals-info strong {
     color: #fbbf24;
-    font-size: 1.3rem;
+    font-size: 1.25rem;
 }
 
 .footer-actions {
@@ -395,36 +505,234 @@ button:hover {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(2px);
     justify-content: center;
     align-items: center;
     z-index: 999;
+    padding: 10px;
 }
 
 .modal-content {
     background: #fff;
-    padding: 25px;
-    border-radius: 10px;
-    width: 90%;
-    max-width: 700px;
-    max-height: 80vh;
+    padding: 20px;
+    border-radius: 14px;
+    width: 95%;
+    max-width: 900px;
+    max-height: 88vh;
     overflow-y: auto;
     position: relative;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.25);
 }
 
 .modal-content h3 {
-    margin-bottom: 15px;
+    margin-bottom: 10px;
     color: #1e3a8a;
 }
 
 .close {
     position: absolute;
-    left: 20px;
-    top: 15px;
+    left: 16px;
+    top: 12px;
     font-size: 1.6rem;
     font-weight: bold;
     cursor: pointer;
     color: #64748b;
+}
+
+/* ==========================================
+   تناسق احترافي للموبايل مع قائمة الـ 3 شرط
+   ========================================== */
+@media (max-width: 900px) {
+    body {
+        padding-bottom: 130px;
+    }
+
+    .top-bar {
+        padding: 10px 14px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+    }
+
+    .header-main-row {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .mobile-menu-btn {
+        display: flex;
+    }
+
+    .brand {
+        font-size: 1.05rem;
+    }
+
+    .backup-actions button,
+    .import-btn {
+        padding: 6px 10px;
+        font-size: 0.8rem;
+    }
+
+    /* قائمة التبويبات المنسدلة عند الضغط على الـ 3 شرط */
+    .tabs {
+        display: none;
+        flex-direction: column;
+        width: 100%;
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.15);
+        gap: 6px;
+    }
+
+    .tabs.mobile-open {
+        display: flex;
+        animation: slideDown 0.2s ease;
+    }
+
+    @keyframes slideDown {
+        from { opacity: 0; transform: translateY(-6px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .tab-btn {
+        width: 100%;
+        justify-content: flex-start;
+        padding: 11px 14px;
+        font-size: 0.95rem;
+        border-radius: 8px;
+    }
+
+    .container-fluid {
+        padding: 10px;
+    }
+
+    .tab-content {
+        padding: 12px;
+        border-radius: 12px;
+    }
+
+    .section-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .section-header h2,
+    .section-header h3 {
+        font-size: 1.05rem;
+    }
+
+    .invoice-meta {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+
+    .invoice-meta .field-group {
+        max-width: 100% !important;
+        width: 100%;
+    }
+
+    .invoice-meta input,
+    .invoice-meta select {
+        width: 100% !important;
+    }
+
+    .quick-entry-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding: 10px;
+    }
+
+    .entry-item,
+    .entry-item.wide,
+    .entry-item.small {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .entry-item.wide {
+        grid-column: span 2;
+    }
+
+    .btn-add-row {
+        grid-column: span 2;
+        width: 100%;
+    }
+
+    .form-row {
+        flex-direction: column;
+    }
+
+    .form-row input,
+    .form-row select,
+    .form-row button {
+        width: 100% !important;
+    }
+
+    table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .cards-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+
+    .card {
+        padding: 14px 10px;
+    }
+
+    .card p {
+        font-size: 1.2rem;
+    }
+
+    .bottom-bar {
+        padding: 10px 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .totals-info {
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.85rem;
+    }
+
+    .totals-info strong {
+        font-size: 1.05rem;
+    }
+
+    .footer-actions {
+        width: 100%;
+    }
+
+    .footer-actions button {
+        flex: 1;
+        padding: 10px;
+    }
+
+    .modal-content {
+        padding: 14px;
+        padding-top: 44px;
+        width: 98%;
+    }
+}
+
+@media (max-width: 420px) {
+    .cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .invoice-meta {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* تنسيق الطباعة */
@@ -444,8 +752,7 @@ button:hover {
         padding: 20px;
         direction: rtl;
     }
-}
-
-@media print {
-    .no-print { display: none !important; }
+    .no-print {
+        display: none !important;
+    }
 }
