@@ -7,6 +7,7 @@
     <link rel="shortcut icon" href="images/IMG_E2207.JPG" type="image/x-icon">
     <link rel="stylesheet" href="css/all.min.css">
     <link rel="stylesheet" href="css/style.css">
+
 </head>
 <body>
 
@@ -112,6 +113,13 @@
                     <input type="number" id="purchase_qty" value="1" min="1" onkeydown="stepEnter(event, 'purchase_buyPrice')">
                 </div>
                 <div class="entry-item">
+
+                 <div class="entry-item small">
+                     <label>متوسط التكلفة</label>
+                     <input type="text" id="purchase_avgCost" readonly value="0.00">
+                 </div>
+
+
                     <label>سعر الشراء</label>
                     <input type="number" id="purchase_buyPrice" onkeydown="stepEnter(event, 'purchase_wholesalePrice')">
                 </div>
@@ -137,12 +145,15 @@
                         <th>اسم الصنف</th>
                         <th>الكمية</th>
                         <th>سعر الشراء</th>
+                        <th>متوسط التكلفة</th>
                         <th>سعر الجملة</th>
                         <th>سعر البيع</th>
                         <th>الخصم</th>
                         <th>صافي الشراء</th>
                         <th>تعديل</th>
-                        <th>حذف</th>
+                    <th>باركود</th>
+                    <th>حذف</th>
+
                     </tr>
                 </thead>
                 <tbody id="purchaseItemsBody"></tbody>
@@ -453,6 +464,11 @@
                     <button type="button" id="btnInvStockView" class="btn-save" onclick="switchInventoryView('stock')">
                         <i class="bi bi-grid-3x3-gap"></i> بيانات الأصناف والأرصدة
                     </button>
+
+ <button type="button" id="btnInvAuditView" class="btn-primary" onclick="switchInventoryView('audit')">
+                        <i class="bi bi-clipboard-check"></i> محضر جرد المخازن
+                    </button>
+
                     <button type="button" id="btnInvWasteView" class="btn-primary" onclick="switchInventoryView('waste')">
                         <i class="bi bi-exclamation-triangle"></i> إهلاك / هالك
                     </button>
@@ -479,16 +495,82 @@
                             <th>المخزن الفرعي</th>
                             <th>إجمالي الرصيد</th>
                             <th>سعر الشراء</th>
+                            <th>متوسط التكلفة</th>
                             <th>سعر الجملة</th>
                             <th>سعر البيع</th>
                             <th>إجمالي التكلفة</th>
                             <th>تعديل</th>
-                            <th>حذف</th>
+                           <th>باركود</th>
+                           <th>حذف</th>
+
                         </tr>
                     </thead>
                     <tbody id="inventoryBody"></tbody>
                 </table>
             </div>
+
+
+
+            <div id="invAuditSection" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; background:#eff6ff; padding:12px 15px; border-radius:10px; border:1px solid #bfdbfe;">
+                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                        <label style="font-weight:bold;">المخزن المراد جرده:</label>
+                        <select id="auditWarehouseSelect" onchange="renderInventoryAuditTable()">
+                            <option value="main">المخزن الرئيسي</option>
+                            <option value="sub">المخزن الفرعي (2)</option>
+                        </select>
+                        <input type="text" id="auditSearchInput" placeholder="بحث بالكود أو اسم الصنف..." oninput="renderInventoryAuditTable()" style="min-width:220px;">
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn-save" onclick="applyAllInventoryAudit()"><i class="bi bi-check2-all"></i> اعتماد وتسوية الجرد بالكامل</button>
+                        <button type="button" class="btn-primary" onclick="printInventoryAudit()"><i class="bi bi-printer"></i> طباعة محضر الجرد</button>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:15px; flex-wrap:wrap; margin-bottom:12px; font-weight:bold; background:#fff; padding:10px 14px; border-radius:8px; border:1px solid #cbd5e1;">
+                    <span style="color:#dc2626;">إجمالي العجز: <strong id="auditTotalShortage">0.00 ج.م</strong></span>
+                    <span style="color:#16a34a;">إجمالي الزيادة: <strong id="auditTotalSurplus">0.00 ج.م</strong></span>
+                    <span style="color:#1e3a8a;">صافي فرق الجرد: <strong id="auditNetDiff">0.00 ج.م</strong></span>
+                </div>
+
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>الكود</th>
+                            <th>اسم الصنف</th>
+                            <th>سعر التكلفة</th>
+                            <th>الرصيد الدفتري</th>
+                            <th>الرصيد الفعلي (الجرد)</th>
+                            <th>الفرق (عجز / زيادة)</th>
+                            <th>قيمة التسوية (ج.م)</th>
+                            <th>تسوية منفردة</th>
+                        </tr>
+                    </thead>
+                    <tbody id="auditTableBody"></tbody>
+                </table>
+
+                <h3 style="margin: 22px 0 10px 0; color:#1e3a8a;"><i class="bi bi-journal-check"></i> سجل محاضر الجرد السابقة</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>التاريخ</th>
+                            <th>المخزن</th>
+                            <th>الكود</th>
+                            <th>الصنف</th>
+                            <th>الدفتري</th>
+                            <th>الفعلي</th>
+                            <th>الحالة والفرق</th>
+                            <th>القيمة (ج.م)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="auditHistoryBody"></tbody>
+                </table>
+            </div>
+
+
+
+
 
             <!-- القسم الثاني: إهلاك / هالك -->
             <div id="invWasteSection" style="display:none;">
@@ -609,7 +691,9 @@
                             <th>سعر الجملة</th>
                             <th>سعر البيع</th>
                             <th>إجمالي القيمة</th>
+                            <th>باركود</th>
                             <th>حذف</th>
+
                         </tr>
                     </thead>
                     <tbody id="openingStockBody"></tbody>
@@ -674,6 +758,7 @@
                         <th>الرصيد المتبقي عليه (آجل)</th>
                         <th>كشف الحساب</th>
                         <th>تحصيل نقدية / محفظة</th>
+                        <th>تعديل</th>
                         <th>حذف</th>
                     </tr>
                 </thead>
@@ -698,6 +783,7 @@
                         <th>الرصيد المتبقي له (آجل)</th>
                         <th>كشف الحساب</th>
                         <th>سداد نقدية / محفظة</th>
+                        <th>تعديل</th>
                         <th>حذف</th>
                     </tr>
                 </thead>
@@ -915,3 +1001,4 @@
 </body>
 </html>
 
+<!-- ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////// -->
