@@ -9610,3 +9610,53 @@ saveBarcodeDesignerChanges = function() {
     if (sel) barcodeSettings.orientationMode = sel.value;
     _prevSaveBcDesigner();
 };
+// --- تسريع الفتح والريفرش أوفلاين (0 ثانية انتظار) عند عدم وجود إنترنت ---
+(function instantOfflineBoot() {
+    if (!navigator.onLine || location.protocol === 'file:') {
+        document.querySelectorAll('link[href^="http"], script[src^="http"]').forEach(el => {
+            el.remove();
+        });
+    }
+})();
+// --- ضبط تلقائي ومباشر لمقاس الاستيكر الواحد بالعرض (بدون سحب استيكر ثانٍ) ---
+(function autoFitSingleHorizontalSticker() {
+    const _basePrint = printProductBarcode;
+    printProductBarcode = function(code, name, defaultQty) {
+        _basePrint(code, name, defaultQty);
+
+        const w = parseFloat(barcodeSettings.widthMm) || 50;
+        const h = parseFloat(barcodeSettings.heightMm) || 25;
+
+        let autoStyle = document.getElementById('auto-single-sticker-fit');
+        if (!autoStyle) {
+            autoStyle = document.createElement('style');
+            autoStyle.id = 'auto-single-sticker-fit';
+            document.head.appendChild(autoStyle);
+        }
+
+        autoStyle.innerHTML = `
+            @media print {
+                @page {
+                    size: ${w}mm ${h}mm;
+                    margin: 0 !important;
+                }
+                html, body {
+                    width: ${w}mm !important;
+                    height: ${h - 3}mm !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    overflow: hidden !important;
+                }
+                .single-barcode-sticker {
+                    width: ${w}mm !important;
+                    height: ${h - 3}mm !important;
+                    max-height: ${h - 3}mm !important;
+                    margin: 0 !important;
+                    padding: 0.5mm 1mm !important;
+                    box-sizing: border-box !important;
+                    overflow: hidden !important;
+                }
+            }
+        `;
+    };
+})();
