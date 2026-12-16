@@ -9366,7 +9366,7 @@ window.generateSingleStickerHtml = function(code, itemName, itemPrice) {
     if (typeof JsBarcode === 'undefined' && !document.getElementById('jsbarcode-cdn-lib')) {
         const s = document.createElement('script');
         s.id = 'jsbarcode-cdn-lib';
-        s.src = 'https://jsdelivr.net';
+       
         s.onload = function() {
             if (typeof updateBarcodePreviewLive === 'function' && document.getElementById('barcodeDesignerModal')?.style.display === 'flex') {
                 updateBarcodePreviewLive();
