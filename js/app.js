@@ -1,8 +1,8 @@
 // --- بيانات الشركة للطباعة ---
 const COMPANY_INFO = {
-    name: "مكتبه حمدى",
-    owner: "أ/  حمدى",
-    phone: "01028818870 / 01222509502"
+    name: "محل الشرقاوى",
+    owner: "نبيل الشرقاوي",
+    phone: "01110185200 / 01009182214"
 };
 
 let products = JSON.parse(localStorage.getItem('erp_products')) || [];
@@ -8658,211 +8658,825 @@ importBackup = function(event) {
     };
     reader.readAsText(file);
 };
-// --- تسريع العرض والبحث بعد تحميل الملفات الكبيرة (بدون لمس saveAll أو تأخير الحفظ نهائياً) ---
-(function safeDisplaySpeedBooster() {
-    // 1. تفريغ القوائم المنسدلة الضخمة (datalist) واستبدالها ببحث فوري يجلب 20 نتيجة فقط عند الكتابة
-    const listIds = [
-        'saleCodeList', 'saleNameList', 'purchaseCodeList', 'purchaseNameList',
-        'saleReturnCodeList', 'saleReturnNameList', 'purchaseReturnCodeList', 'purchaseReturnNameList'
-    ];
-    listIds.forEach(id => {
-        const dl = document.getElementById(id);
-        if (dl && (products || []).length > 300) dl.innerHTML = '';
-    });
+// --- طباعة الباركود على استيكر واحد (بدون الرقم وبدون السعر وبدون اللينك) ---
+printProductBarcode = function(code, name, defaultQty) {
+    const prod = (products || []).find(p => String(p.code).trim() === String(code).trim());
+    const itemName = name || (prod ? prod.name : 'صنف');
 
-    function setupLightAutocomplete(inputId, listId, searchCode) {
-        const inp = document.getElementById(inputId);
-        const dl = document.getElementById(listId);
-        if (!inp || !dl || inp.dataset.lightAcBound) return;
-        inp.dataset.lightAcBound = '1';
+    const qtyInput = prompt(`طباعة باركود للصنف: ${itemName}\nأدخل عدد الاستيكرات المطلوب طباعتها:`, defaultQty && defaultQty > 0 ? String(defaultQty) : '1');
+    if (qtyInput === null) return;
+    const copies = Math.max(1, parseInt(qtyInput) || 1);
 
-        inp.addEventListener('input', function() {
-            if ((products || []).length <= 300) return;
-            const q = this.value.trim().toLowerCase();
-            if (q.length < 2) {
-                dl.innerHTML = '';
-                return;
+    if (typeof setDynamicPageRule === 'function') {
+        setDynamicPageRule(`
+            @page {
+                size: 50mm 25mm;
+                margin: 0mm !important;
             }
-            const hits = [];
-            for (let i = 0; i < products.length; i++) {
-                const p = products[i];
-                const txt = searchCode ? String(p.code || '').toLowerCase() : String(p.name || '').toLowerCase();
-                if (txt.indexOf(q) !== -1) {
-                    hits.push(p);
-                    if (hits.length >= 20) break;
-                }
+            html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 50mm !important;
             }
-            dl.innerHTML = hits.map(p =>
-                searchCode
-                    ? `<option value="${p.code}">${p.name}</option>`
-                    : `<option value="${p.name}">${p.code}</option>`
-            ).join('');
+            .single-barcode-sticker {
+                width: 50mm !important;
+                height: 24.5mm !important;
+                max-height: 24.5mm !important;
+                box-sizing: border-box !important;
+                padding: 1mm 1.5mm !important;
+                margin: 0 !important;
+                overflow: hidden !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: center !important;
+                align-items: center !important;
+                text-align: center !important;
+                page-break-after: always !important;
+                break-after: page !important;
+            }
+            .single-barcode-sticker:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
+        `);
+    }
+
+    let printDiv = document.getElementById('printArea') || Object.assign(document.createElement('div'), { id: 'printArea' });
+    document.body.appendChild(printDiv);
+
+    let stickersHtml = '';
+    for (let i = 0; i < copies; i++) {
+        stickersHtml += `
+            <div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff;">
+                <div style="font-size:8.5px; font-weight:bold; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;">
+                    ${COMPANY_INFO.name}
+                </div>
+                <div style="font-size:10px; font-weight:900; line-height:1.2; margin:0.8mm 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;">
+                    ${itemName}
+                </div>
+                <svg class="barcode-svg-item" data-code="${code}"></svg>
+            </div>
+        `;
+    }
+
+    printDiv.innerHTML = stickersHtml;
+
+    if (typeof JsBarcode === 'function') {
+        printDiv.querySelectorAll('.barcode-svg-item').forEach(svg => {
+            try {
+                JsBarcode(svg, String(code), {
+                    format: 'CODE128',
+                    width: 1.4,
+                    height: 30,
+                    displayValue: false,
+                    margin: 0
+                });
+            } catch (e) {}
         });
     }
 
-    setupLightAutocomplete('sale_code', 'saleCodeList', true);
-    setupLightAutocomplete('sale_name', 'saleNameList', false);
-    setupLightAutocomplete('purchase_code', 'purchaseCodeList', true);
-    setupLightAutocomplete('purchase_name', 'purchaseNameList', false);
-    setupLightAutocomplete('saleReturn_code', 'saleReturnCodeList', true);
-    setupLightAutocomplete('saleReturn_name', 'saleReturnNameList', false);
-    setupLightAutocomplete('purchaseReturn_code', 'purchaseReturnCodeList', true);
-    setupLightAutocomplete('purchaseReturn_name', 'purchaseReturnNameList', false);
+    setTimeout(() => window.print(), 120);
+};
+// --- لوحة تحكم مرئية كاملة في إعدادات ومقاس وتصميم استيكر الباركود ---
+let barcodeSettings = Object.assign({
+    widthMm: 50,
+    heightMm: 25,
+    barWidth: 1.4,
+    barHeight: 30,
+    companyFontSize: 8.5,
+    nameFontSize: 10,
+    showCompany: true,
+    showName: true,
+    showCode: false,
+    showPrice: false
+}, JSON.parse(localStorage.getItem('erp_barcode_settings') || '{}'));
 
-    // 2. رسم أسرع 50 صنف فقط في جدول المخزن لمنع ثقل المتصفح مع آلاف البنود
-    filterInventory = function() {
-        const tbody = document.getElementById('inventoryBody');
-        if (!tbody) return;
+function saveBarcodeSettings() {
+    localStorage.setItem('erp_barcode_settings', JSON.stringify(barcodeSettings));
+}
 
-        const searchEl = document.getElementById('inventorySearch');
-        const query = searchEl ? searchEl.value.trim().toLowerCase() : '';
-        const onlyLow = (typeof showOnlyLowStock !== 'undefined' && showOnlyLowStock);
+function generateSingleStickerHtml(code, itemName, itemPrice) {
+    const s = barcodeSettings;
+    const footerParts = [];
+    if (s.showCode) footerParts.push(code);
+    if (s.showPrice) footerParts.push(`${itemPrice} ج.م`);
+    const footerLine = footerParts.length > 0
+        ? `<div style="font-size:8.5px; font-weight:900; line-height:1.1; margin-top:0.4mm;">${footerParts.join(' &nbsp;|&nbsp; ')}</div>`
+        : '';
 
-        const slice = [];
-        let matchedTotal = 0;
-        let lowCount = 0;
+    return `
+        <div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff;">
+            ${s.showCompany ? `<div style="font-size:${s.companyFontSize}px; font-weight:bold; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;">${COMPANY_INFO.name}</div>` : ''}
+            ${s.showName ? `<div style="font-size:${s.nameFontSize}px; font-weight:900; line-height:1.15; margin:0.6mm 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;">${itemName}</div>` : ''}
+            <svg class="barcode-svg-item" data-code="${code}"></svg>
+            ${footerLine}
+        </div>
+    `;
+}
 
-        for (let i = 0; i < products.length; i++) {
-            const p = products[i];
-            const totalQty = (p.stockMain || 0) + (p.stockSub || 0);
-            if (totalQty <= 5) lowCount++;
-            if (onlyLow && totalQty > 5) continue;
+function renderBarcodeSvgsInContainer(container) {
+    if (typeof JsBarcode !== 'function' || !container) return;
+    const s = barcodeSettings;
+    container.querySelectorAll('.barcode-svg-item').forEach(svg => {
+        const c = svg.getAttribute('data-code') || '123456';
+        try {
+            JsBarcode(svg, String(c), {
+                format: 'CODE128',
+                width: parseFloat(s.barWidth) || 1.4,
+                height: parseInt(s.barHeight) || 30,
+                displayValue: false,
+                margin: 0
+            });
+        } catch (e) {}
+    });
+}
 
-            const codeStr = String(p.code || '').toLowerCase();
-            const nameStr = String(p.name || '').toLowerCase();
-            if (!query || codeStr.indexOf(query) !== -1 || nameStr.indexOf(query) !== -1) {
-                matchedTotal++;
-                if (slice.length < 50) slice.push(p);
+printProductBarcode = function(code, name, defaultQty) {
+    const prod = (products || []).find(p => String(p.code).trim() === String(code).trim());
+    const itemName = name || (prod ? prod.name : 'صنف');
+    const itemPrice = prod ? (parseFloat(prod.sellPrice) || 0).toFixed(2) : '0.00';
+
+    const qtyInput = prompt(`طباعة باركود للصنف: ${itemName}\nأدخل عدد الاستيكرات المطلوب طباعتها:`, defaultQty && defaultQty > 0 ? String(defaultQty) : '1');
+    if (qtyInput === null) return;
+    const copies = Math.max(1, parseInt(qtyInput) || 1);
+
+    const w = parseFloat(barcodeSettings.widthMm) || 50;
+    const h = parseFloat(barcodeSettings.heightMm) || 25;
+    const safeH = Math.max(10, h - 0.5);
+
+    if (typeof setDynamicPageRule === 'function') {
+        setDynamicPageRule(`
+            @page { size: ${w}mm ${h}mm; margin: 0mm !important; }
+            html, body { margin: 0 !important; padding: 0 !important; width: ${w}mm !important; }
+            .single-barcode-sticker {
+                width: ${w}mm !important;
+                height: ${safeH}mm !important;
+                max-height: ${safeH}mm !important;
+                box-sizing: border-box !important;
+                padding: 1mm 1.5mm !important;
+                margin: 0 !important;
+                overflow: hidden !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: center !important;
+                align-items: center !important;
+                text-align: center !important;
+                page-break-after: always !important;
+                break-after: page !important;
             }
-        }
+            .single-barcode-sticker:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
+        `);
+    }
 
-        const lowBtn = document.getElementById('btnLowStockFilter');
-        if (lowBtn) {
-            lowBtn.innerHTML = onlyLow
-                ? `<i class="bi bi-eye"></i> عرض الكل (${lowCount})`
-                : `<i class="bi bi-exclamation-triangle-fill"></i> نواقص المخزن (${lowCount})`;
-        }
+    let printDiv = document.getElementById('printArea') || Object.assign(document.createElement('div'), { id: 'printArea' });
+    document.body.appendChild(printDiv);
 
-        if (slice.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="14" style="color:#64748b; padding:15px;">لا توجد أصناف مطابقة للبحث.</td></tr>';
-            return;
-        }
+    let stickersHtml = '';
+    for (let i = 0; i < copies; i++) {
+        stickersHtml += generateSingleStickerHtml(code, itemName, itemPrice);
+    }
+    printDiv.innerHTML = stickersHtml;
+    renderBarcodeSvgsInContainer(printDiv);
 
-        tbody.innerHTML = slice.map(p => {
-            const totalQty = (p.stockMain || 0) + (p.stockSub || 0);
-            const avgCost = typeof getProductAvgCost === 'function' ? getProductAvgCost(p) : (p.buyPrice || 0);
-            const totalCost = totalQty * avgCost;
-            const safeName = String(p.name || '').replace(/'/g, "\\'");
-            const rowBg = totalQty <= 5 ? 'background:#fef2f2;' : '';
+    setTimeout(() => window.print(), 120);
+};
+function openBarcodeDesignerModal() {
+    let modal = document.getElementById('barcodeDesignerModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'barcodeDesignerModal';
+        modal.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.72); z-index:99999; justify-content:center; align-items:center; padding:12px;';
+        document.body.appendChild(modal);
+    }
 
-            return `<tr style="${rowBg}">
-                <td>${p.code}</td>
-                <td><strong>${p.name}</strong></td>
-                <td>${p.stockMain || 0}</td>
-                <td>${p.stockSub || 0}</td>
-                <td><strong style="${totalQty <= 5 ? 'color:#dc2626;' : ''}">${totalQty}</strong></td>
-                <td>${(p.buyPrice || 0).toFixed(2)}</td>
-                <td style="color:#0369a1; font-weight:bold;">${avgCost.toFixed(2)}</td>
-                <td>${(p.wholesalePrice || p.sellPrice || 0).toFixed(2)}</td>
-                <td>${(p.sellPrice || 0).toFixed(2)}</td>
-                <td><strong style="color:#16a34a;">${totalCost.toFixed(2)} ج.م</strong></td>
-                <td><button class="btn-primary" onclick="editInventoryItem('${p.code}')"><i class="bi bi-pencil-square"></i> تعديل</button></td>
-                <td><button class="btn-save" onclick="printProductBarcode('${p.code}', '${safeName}', ${totalQty})"><i class="bi bi-upc-scan"></i> باركود</button></td>
-                <td><button class="btn-clear" onclick="deleteInventoryItem('${p.code}')"><i class="bi bi-trash"></i> حذف</button></td>
-                <td><button type="button" class="btn-primary" style="background:#0f4c81; padding:5px 9px; font-size:0.82rem;" onclick="openProductMovementCard('${p.code}')"><i class="bi bi-clock-history"></i> الحركة</button></td>
-            </tr>`;
-        }).join('') + (matchedTotal > 50 ? `<tr><td colspan="14" style="background:#eff6ff; color:#1e3a8a; font-weight:bold; padding:10px;">عرض أسرع 50 صنف من إجمالي (${matchedTotal}) صنف — اكتب في البحث بالأعلى للوصول الفوري.</td></tr>` : '');
-    };
+    const s = barcodeSettings;
+    modal.innerHTML = `
+        <div style="background:#fff; width:95%; max-width:560px; max-height:90vh; overflow-y:auto; border-radius:14px; padding:20px; position:relative; box-shadow:0 15px 35px rgba(0,0,0,0.3); direction:rtl;">
+            <button type="button" onclick="document.getElementById('barcodeDesignerModal').style.display='none'" style="position:absolute; left:16px; top:14px; background:#ef4444; color:#fff; border:none; border-radius:8px; padding:4px 12px; font-size:1.1rem; cursor:pointer;">×</button>
+            <h3 style="color:#1e3a8a; margin-bottom:14px;"><i class="bi bi-upc-scan"></i> إعدادات ومقاس استيكر الباركود</h3>
 
-    filterInventory();
+            <div style="background:#f1f5f9; padding:14px; border-radius:10px; margin-bottom:14px; text-align:center; border:1px dashed #64748b;">
+                <div style="font-size:0.82rem; color:#475569; margin-bottom:6px; font-weight:bold;">معاينة حية لشكل الاستيكر:</div>
+                <div id="barcodeLivePreviewBox" style="display:inline-flex; justify-content:center; align-items:center; background:#fff; border:1.5px solid #000; border-radius:4px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.1);"></div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                <div>
+                    <label style="font-size:0.85rem; font-weight:bold;">عرض الاستيكر (مم):</label>
+                    <input type="number" id="bc_widthMm" value="${s.widthMm}" step="1" min="20" max="120" oninput="updateBarcodePreviewLive()" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.85rem; font-weight:bold;">ارتفاع الاستيكر (مم):</label>
+                    <input type="number" id="bc_heightMm" value="${s.heightMm}" step="1" min="15" max="100" oninput="updateBarcodePreviewLive()" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.85rem; font-weight:bold;">سُمك خطوط الباركود (1 - 2.5):</label>
+                    <input type="number" id="bc_barWidth" value="${s.barWidth}" step="0.1" min="0.8" max="3" oninput="updateBarcodePreviewLive()" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.85rem; font-weight:bold;">ارتفاع خطوط الباركود (15 - 50):</label>
+                    <input type="number" id="bc_barHeight" value="${s.barHeight}" step="1" min="12" max="60" oninput="updateBarcodePreviewLive()" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.85rem; font-weight:bold;">حجم خط اسم الشركة:</label>
+                    <input type="number" id="bc_compSize" value="${s.companyFontSize}" step="0.5" min="6" max="16" oninput="updateBarcodePreviewLive()" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.85rem; font-weight:bold;">حجم خط اسم الصنف:</label>
+                    <input type="number" id="bc_nameSize" value="${s.nameFontSize}" step="0.5" min="6" max="18" oninput="updateBarcodePreviewLive()" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:14px;">
+                <label style="display:flex; align-items:center; gap:6px; font-weight:bold; cursor:pointer;">
+                    <input type="checkbox" id="bc_showCompany" ${s.showCompany ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> إظهار اسم الشركة
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:bold; cursor:pointer;">
+                    <input type="checkbox" id="bc_showName" ${s.showName ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> إظهار اسم الصنف
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:bold; cursor:pointer;">
+                    <input type="checkbox" id="bc_showCode" ${s.showCode ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> إظهار رقم الكود
+                </label>
+                <label style="display:flex; align-items:center; gap:6px; font-weight:bold; cursor:pointer;">
+                    <input type="checkbox" id="bc_showPrice" ${s.showPrice ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> إظهار السعر
+                </label>
+            </div>
+
+            <div style="text-align:center;">
+                <button type="button" class="btn-save" style="padding:9px 24px; font-size:0.95rem;" onclick="saveBarcodeDesignerChanges()">
+                    <i class="bi bi-check-circle"></i> حفظ الإعدادات
+                </button>
+            </div>
+        </div>
+    `;
+
+    modal.style.display = 'flex';
+    updateBarcodePreviewLive();
+}
+function updateBarcodePreviewLive() {
+    barcodeSettings.widthMm = parseFloat(document.getElementById('bc_widthMm').value) || 50;
+    barcodeSettings.heightMm = parseFloat(document.getElementById('bc_heightMm').value) || 25;
+    barcodeSettings.barWidth = parseFloat(document.getElementById('bc_barWidth').value) || 1.4;
+    barcodeSettings.barHeight = parseInt(document.getElementById('bc_barHeight').value) || 30;
+    barcodeSettings.companyFontSize = parseFloat(document.getElementById('bc_compSize').value) || 8.5;
+    barcodeSettings.nameFontSize = parseFloat(document.getElementById('bc_nameSize').value) || 10;
+    barcodeSettings.showCompany = document.getElementById('bc_showCompany').checked;
+    barcodeSettings.showName = document.getElementById('bc_showName').checked;
+    barcodeSettings.showCode = document.getElementById('bc_showCode').checked;
+    barcodeSettings.showPrice = document.getElementById('bc_showPrice').checked;
+
+    const previewBox = document.getElementById('barcodeLivePreviewBox');
+    if (!previewBox) return;
+
+    previewBox.style.width = `${barcodeSettings.widthMm}mm`;
+    previewBox.style.height = `${barcodeSettings.heightMm}mm`;
+    previewBox.innerHTML = generateSingleStickerHtml('100025', 'صنف تجريبي للمعاينة', '150.00');
+    const inner = previewBox.querySelector('.single-barcode-sticker');
+    if (inner) {
+        inner.style.width = '100%';
+        inner.style.height = '100%';
+        inner.style.display = 'flex';
+        inner.style.flexDirection = 'column';
+        inner.style.justifyContent = 'center';
+        inner.style.alignItems = 'center';
+        inner.style.padding = '1mm 1.5mm';
+    }
+    renderBarcodeSvgsInContainer(previewBox);
+}
+
+function saveBarcodeDesignerChanges() {
+    updateBarcodePreviewLive();
+    saveBarcodeSettings();
+    document.getElementById('barcodeDesignerModal').style.display = 'none';
+    alert('✅ تم حفظ إعدادات ومقاس الباركود بنجاح!');
+}
+
+// إضافة خيار "إعدادات ومقاس الباركود" داخل قائمة "أدوات المخزن" المنسدلة
+(function attachBarcodeSettingsOption() {
+    const oldSel = document.getElementById('inventoryToolsSelect');
+    if (!oldSel) return;
+
+    const newSel = oldSel.cloneNode(true);
+    if (!newSel.querySelector('option[value="barcode_settings"]')) {
+        const opt = document.createElement('option');
+        opt.value = 'barcode_settings';
+        opt.innerText = '⚙️ إعدادات ومقاس الباركود';
+        newSel.appendChild(opt);
+    }
+    oldSel.parentNode.replaceChild(newSel, oldSel);
+
+    newSel.addEventListener('change', function() {
+        const val = this.value;
+        this.value = '';
+        if (val === 'export_excel') exportInventoryToExcelCSV();
+        else if (val === 'import_excel') runGuaranteedCsvImport();
+        else if (val === 'download_tpl') downloadExcelImportTemplate();
+        else if (val === 'check_unpriced') showUnpricedProductsAlert();
+        else if (val === 'barcode_settings') openBarcodeDesignerModal();
+    });
 })();
-// --- ضبط حذف وتعديل بنود المشتريات ليخصم كمية المشتريات فقط ويبقي على رصيد المخزن السابق ---
-(function protectInventoryStockOnPurchaseDelete() {
-    // 1. حماية دالة حذف البند من الفاتورة (removeCartItem) عند حذف بند مشتريات
-    const _origRemoveCartItem = removeCartItem;
-    removeCartItem = function(mode, index) {
-        if (mode !== 'purchase') {
-            return _origRemoveCartItem(mode, index);
-        }
+// --- ترقية محرك الباركود: رسم الشرط كصورة واضحة 100% + التحكم في رفع/خفض كل عنصر ---
+barcodeSettings = Object.assign({
+    widthMm: 50,
+    heightMm: 25,
+    barWidth: 1.5,
+    barHeight: 28,
+    companyFontSize: 8.5,
+    nameFontSize: 10,
+    footerFontSize: 8.5,
+    showCompany: true,
+    showName: true,
+    showCode: true,
+    showPrice: false,
+    offsetCompany: 0,
+    offsetName: 0,
+    offsetBarcode: 0,
+    offsetFooter: 0
+}, barcodeSettings || {}, JSON.parse(localStorage.getItem('erp_barcode_settings') || '{}'));
 
-        const itemToRemove = (carts.purchase || [])[index];
-        if (!itemToRemove) return;
-
-        // حفظ نسخة من الصنف قبل الحذف في حال قام الكود الأصلي بحذفه من مصفوفة products
-        const prodBefore = (products || []).find(p => String(p.code).trim() === String(itemToRemove.code).trim());
-        const snapshotBefore = prodBefore ? JSON.parse(JSON.stringify(prodBefore)) : null;
-        const warehouse = document.getElementById('purchaseWarehouse') ? document.getElementById('purchaseWarehouse').value : 'main';
-        const removedQty = parseFloat(itemToRemove.qty) || 0;
-
-        // تنفيذ الحذف الطبيعي للفاتورة والعميل والخزينة
-        _origRemoveCartItem(mode, index);
-
-        // التأكد أن الصنف ما زال موجوداً في المخزن وأن رصيده = الرصيد قبل الحذف مطروحاً منه كمية البند المحذوف فقط
-        if (snapshotBefore) {
-            let prodAfter = (products || []).find(p => String(p.code).trim() === String(itemToRemove.code).trim());
-            if (!prodAfter) {
-                // إذا قام الكود الأصلي بحذف الصنف بالكامل، نعيده فوراً ونخصم كمية المشتريات المحذوفة فقط
-                prodAfter = snapshotBefore;
-                if (warehouse === 'main') {
-                    prodAfter.stockMain = Math.max(0, (parseFloat(snapshotBefore.stockMain) || 0) - removedQty);
-                } else {
-                    prodAfter.stockSub = Math.max(0, (parseFloat(snapshotBefore.stockSub) || 0) - removedQty);
-                }
-                products.push(prodAfter);
-            } else {
-                // التأكد أن الرصيد في المخزن مضبوط بالمللي (الرصيد السابق - الكمية المحذوفة فقط)
-                if (warehouse === 'main') {
-                    prodAfter.stockMain = Math.max(0, (parseFloat(snapshotBefore.stockMain) || 0) - removedQty);
-                } else {
-                    prodAfter.stockSub = Math.max(0, (parseFloat(snapshotBefore.stockSub) || 0) - removedQty);
-                }
-            }
-            saveAll();
-        }
-    };
-
-    // 2. حماية دالة عكس تأثير الفاتورة (revertInvoiceEffects) عند مسح فاتورة مشتريات بالكامل
-    if (typeof revertInvoiceEffects === 'function') {
-        const _origRevertEffects = revertInvoiceEffects;
-        revertInvoiceEffects = function(inv) {
-            if (!inv || inv.type !== 'مشتريات') {
-                return _origRevertEffects(inv);
-            }
-
-            // أخذ لقطة لجميع أصناف الفاتورة قبل عكس التأثير
-            const snapshots = {};
-            (inv.items || []).forEach(it => {
-                const p = (products || []).find(pr => String(pr.code).trim() === String(it.code).trim());
-                if (p) {
-                    snapshots[String(it.code).trim()] = {
-                        prod: JSON.parse(JSON.stringify(p)),
-                        qty: parseFloat(it.qty) || 0
-                    };
-                }
+function buildBarcodeDataUrl(codeText) {
+    const s = barcodeSettings;
+    const canvas = document.createElement('canvas');
+    if (typeof JsBarcode === 'function') {
+        try {
+            JsBarcode(canvas, String(codeText || '100025'), {
+                format: 'CODE128',
+                width: parseFloat(s.barWidth) || 1.5,
+                height: parseInt(s.barHeight) || 28,
+                displayValue: false,
+                margin: 0,
+                background: '#ffffff',
+                lineColor: '#000000'
             });
+            return canvas.toDataURL('image/png');
+        } catch (e) {}
+    }
+    return '';
+}
 
-            _origRevertEffects(inv);
+generateSingleStickerHtml = function(code, itemName, itemPrice) {
+    const s = barcodeSettings;
+    const imgSrc = buildBarcodeDataUrl(code);
+    const footerParts = [];
+    if (s.showCode) footerParts.push(code);
+    if (s.showPrice) footerParts.push(`${itemPrice} ج.م`);
 
-            // استعادة أي صنف تم حذفه بالخطأ وخصم كمية الفاتورة فقط من رصيده السابق
-            Object.keys(snapshots).forEach(code => {
-                const info = snapshots[code];
-                let existing = (products || []).find(pr => String(pr.code).trim() === code);
-                if (!existing) {
-                    existing = info.prod;
-                    if (inv.warehouse === 'main') {
-                        existing.stockMain = Math.max(0, (parseFloat(info.prod.stockMain) || 0) - info.qty);
-                    } else {
-                        existing.stockSub = Math.max(0, (parseFloat(info.prod.stockSub) || 0) - info.qty);
-                    }
-                    products.push(existing);
-                } else {
-                    if (inv.warehouse === 'main') {
-                        existing.stockMain = Math.max(0, (parseFloat(info.prod.stockMain) || 0) - info.qty);
-                    } else {
-                        existing.stockSub = Math.max(0, (parseFloat(info.prod.stockSub) || 0) - info.qty);
-                    }
-                }
-            });
+    const compHtml = s.showCompany
+        ? `<div style="font-size:${s.companyFontSize}px; font-weight:bold; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%; transform:translateY(${s.offsetCompany || 0}px);">${COMPANY_INFO.name}</div>`
+        : '';
+
+    const nameHtml = s.showName
+        ? `<div style="font-size:${s.nameFontSize}px; font-weight:900; line-height:1.15; margin:0.5mm 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%; transform:translateY(${s.offsetName || 0}px);">${itemName}</div>`
+        : '';
+
+    const barsHtml = imgSrc
+        ? `<img src="${imgSrc}" alt="barcode" style="display:block; max-width:94%; height:${parseInt(s.barHeight) || 28}px; object-fit:contain; transform:translateY(${s.offsetBarcode || 0}px);">`
+        : `<div style="font-family:monospace; font-size:12px; font-weight:bold; letter-spacing:2px;">||| || ||| || |||</div>`;
+
+    const footerHtml = footerParts.length > 0
+        ? `<div style="font-size:${s.footerFontSize || 8.5}px; font-weight:900; line-height:1.1; margin-top:0.4mm; transform:translateY(${s.offsetFooter || 0}px);">${footerParts.join(' &nbsp;|&nbsp; ')}</div>`
+        : '';
+
+    return `
+        <div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff;">
+            ${compHtml}
+            ${nameHtml}
+            ${barsHtml}
+            ${footerHtml}
+        </div>
+    `;
+};
+
+renderBarcodeSvgsInContainer = function() {
+    // لم نعد بحاجة لرسم SVG لأن الباركود أصبح صورة جاهزة 100%
+};
+// --- دعم تحريك كل عنصر في الاستيكر في الـ 4 اتجاهات (فوق / تحت / يمين / شمال) ---
+barcodeSettings = Object.assign({
+    offsetCompanyX: 0, offsetCompanyY: 0,
+    offsetNameX: 0, offsetNameY: 0,
+    offsetBarcodeX: 0, offsetBarcodeY: 0,
+    offsetFooterX: 0, offsetFooterY: 0
+}, barcodeSettings || {});
+
+generateSingleStickerHtml = function(code, itemName, itemPrice) {
+    const s = barcodeSettings;
+    const imgSrc = buildBarcodeDataUrl(code);
+    const footerParts = [];
+    if (s.showCode) footerParts.push(code);
+    if (s.showPrice) footerParts.push(`${itemPrice} ج.م`);
+
+    const compHtml = s.showCompany
+        ? `<div style="font-size:${s.companyFontSize}px; font-weight:bold; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%; transform:translate(${s.offsetCompanyX || 0}px, ${s.offsetCompanyY || 0}px);">${COMPANY_INFO.name}</div>`
+        : '';
+
+    const nameHtml = s.showName
+        ? `<div style="font-size:${s.nameFontSize}px; font-weight:900; line-height:1.15; margin:0.5mm 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%; transform:translate(${s.offsetNameX || 0}px, ${s.offsetNameY || 0}px);">${itemName}</div>`
+        : '';
+
+    const barsHtml = imgSrc
+        ? `<img src="${imgSrc}" alt="barcode" style="display:block; max-width:94%; height:${parseInt(s.barHeight) || 28}px; object-fit:contain; transform:translate(${s.offsetBarcodeX || 0}px, ${s.offsetBarcodeY || 0}px);">`
+        : `<div style="font-family:monospace; font-size:12px; font-weight:bold; letter-spacing:2px;">||| || ||| || |||</div>`;
+
+    const footerHtml = footerParts.length > 0
+        ? `<div style="font-size:${s.footerFontSize || 8.5}px; font-weight:900; line-height:1.1; margin-top:0.4mm; transform:translate(${s.offsetFooterX || 0}px, ${s.offsetFooterY || 0}px);">${footerParts.join(' &nbsp;|&nbsp; ')}</div>`
+        : '';
+
+    return `
+        <div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff;">
+            ${compHtml}
+            ${nameHtml}
+            ${barsHtml}
+            ${footerHtml}
+        </div>
+    `;
+};
+
+function nudgeBarcodeElement(target, dx, dy) {
+    if (target === 'company') {
+        barcodeSettings.offsetCompanyX = (barcodeSettings.offsetCompanyX || 0) + dx;
+        barcodeSettings.offsetCompanyY = (barcodeSettings.offsetCompanyY || 0) + dy;
+    } else if (target === 'name') {
+        barcodeSettings.offsetNameX = (barcodeSettings.offsetNameX || 0) + dx;
+        barcodeSettings.offsetNameY = (barcodeSettings.offsetNameY || 0) + dy;
+    } else if (target === 'barcode') {
+        barcodeSettings.offsetBarcodeX = (barcodeSettings.offsetBarcodeX || 0) + dx;
+        barcodeSettings.offsetBarcodeY = (barcodeSettings.offsetBarcodeY || 0) + dy;
+    } else if (target === 'footer') {
+        barcodeSettings.offsetFooterX = (barcodeSettings.offsetFooterX || 0) + dx;
+        barcodeSettings.offsetFooterY = (barcodeSettings.offsetFooterY || 0) + dy;
+    }
+    updateBarcodePreviewLive();
+}
+
+function resetBarcodeOffsets() {
+    barcodeSettings.offsetCompanyX = 0; barcodeSettings.offsetCompanyY = 0;
+    barcodeSettings.offsetNameX = 0; barcodeSettings.offsetNameY = 0;
+    barcodeSettings.offsetBarcodeX = 0; barcodeSettings.offsetBarcodeY = 0;
+    barcodeSettings.offsetFooterX = 0; barcodeSettings.offsetFooterY = 0;
+    updateBarcodePreviewLive();
+}
+// --- شاشة التحكم الكاملة بالأسهم (فوق / تحت / يمين / شمال) لكل عنصر في الاستيكر ---
+openBarcodeDesignerModal = function() {
+    let modal = document.getElementById('barcodeDesignerModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'barcodeDesignerModal';
+        modal.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.72); z-index:99999; justify-content:center; align-items:center; padding:12px;';
+        document.body.appendChild(modal);
+    }
+
+    const s = barcodeSettings;
+    const makePad = (title, key) => `
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:8px; text-align:center;">
+            <div style="font-size:0.82rem; font-weight:bold; color:#1e3a8a; margin-bottom:5px;">${title}</div>
+            <div style="display:inline-grid; grid-template-columns:repeat(3, 28px); gap:3px; justify-content:center;">
+                <span></span>
+                <button type="button" class="btn-primary" style="padding:2px;" onclick="nudgeBarcodeElement('${key}', 0, -2)" title="أعلى">⬆️</button>
+                <span></span>
+                <button type="button" class="btn-primary" style="padding:2px;" onclick="nudgeBarcodeElement('${key}', 2, 0)" title="يمين">➡️</button>
+                <span style="font-size:0.7rem; line-height:24px; color:#64748b;">تحريك</span>
+                <button type="button" class="btn-primary" style="padding:2px;" onclick="nudgeBarcodeElement('${key}', -2, 0)" title="يسار">⬅️</button>
+                <span></span>
+                <button type="button" class="btn-primary" style="padding:2px;" onclick="nudgeBarcodeElement('${key}', 0, 2)" title="أسفل">⬇️</button>
+                <span></span>
+            </div>
+        </div>
+    `;
+
+    modal.innerHTML = `
+        <div style="background:#fff; width:96%; max-width:620px; max-height:92vh; overflow-y:auto; border-radius:14px; padding:18px; position:relative; box-shadow:0 15px 35px rgba(0,0,0,0.3); direction:rtl;">
+            <button type="button" onclick="document.getElementById('barcodeDesignerModal').style.display='none'" style="position:absolute; left:16px; top:14px; background:#ef4444; color:#fff; border:none; border-radius:8px; padding:4px 12px; font-size:1.1rem; cursor:pointer;">×</button>
+            <h3 style="color:#1e3a8a; margin-bottom:10px;"><i class="bi bi-upc-scan"></i> مصمم ومقاس استيكر الباركود</h3>
+
+            <div style="background:#f1f5f9; padding:12px; border-radius:10px; margin-bottom:12px; text-align:center; border:1px dashed #64748b;">
+                <div style="font-size:0.8rem; color:#475569; margin-bottom:5px; font-weight:bold;">معاينة حية (1:1):</div>
+                <div id="barcodeLivePreviewBox" style="display:inline-flex; justify-content:center; align-items:center; background:#fff; border:1.5px solid #000; border-radius:4px; overflow:hidden;"></div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:12px;">
+                <div>
+                    <label style="font-size:0.8rem; font-weight:bold;">العرض (مم):</label>
+                    <input type="number" id="bc_widthMm" value="${s.widthMm}" oninput="updateBarcodePreviewLive()" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.8rem; font-weight:bold;">الارتفاع (مم):</label>
+                    <input type="number" id="bc_heightMm" value="${s.heightMm}" oninput="updateBarcodePreviewLive()" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.8rem; font-weight:bold;">ارتفاع الشرط:</label>
+                    <input type="number" id="bc_barHeight" value="${s.barHeight}" oninput="updateBarcodePreviewLive()" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.8rem; font-weight:bold;">سُمك الشرط:</label>
+                    <input type="number" id="bc_barWidth" value="${s.barWidth}" step="0.1" oninput="updateBarcodePreviewLive()" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.8rem; font-weight:bold;">خط الشركة:</label>
+                    <input type="number" id="bc_compSize" value="${s.companyFontSize}" step="0.5" oninput="updateBarcodePreviewLive()" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+                <div>
+                    <label style="font-size:0.8rem; font-weight:bold;">خط الصنف:</label>
+                    <input type="number" id="bc_nameSize" value="${s.nameFontSize}" step="0.5" oninput="updateBarcodePreviewLive()" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:6px;">
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:12px;">
+                ${makePad('اسم الشركة', 'company')}
+                ${makePad('اسم الصنف', 'name')}
+                ${makePad('شرط الباركود', 'barcode')}
+                ${makePad('الكود والسعر', 'footer')}
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; gap:12px; justify-content:center; background:#f8fafc; padding:8px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px; font-size:0.85rem;">
+                <label style="cursor:pointer;"><input type="checkbox" id="bc_showCompany" ${s.showCompany ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> اسم الشركة</label>
+                <label style="cursor:pointer;"><input type="checkbox" id="bc_showName" ${s.showName ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> اسم الصنف</label>
+                <label style="cursor:pointer;"><input type="checkbox" id="bc_showCode" ${s.showCode ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> رقم الكود</label>
+                <label style="cursor:pointer;"><input type="checkbox" id="bc_showPrice" ${s.showPrice ? 'checked' : ''} onchange="updateBarcodePreviewLive()"> السعر</label>
+            </div>
+
+            <div style="display:flex; gap:10px; justify-content:center;">
+                <button type="button" class="btn-clear" style="padding:8px 14px;" onclick="resetBarcodeOffsets()"><i class="bi bi-arrow-counterclockwise"></i> توسيط الكل</button>
+                <button type="button" class="btn-save" style="padding:8px 22px;" onclick="saveBarcodeDesignerChanges()"><i class="bi bi-check-circle"></i> حفظ الإعدادات</button>
+            </div>
+        </div>
+    `;
+
+    modal.style.display = 'flex';
+    updateBarcodePreviewLive();
+};
+// --- إصلاح التحكم الكامل في شرط الباركود (العرض + الارتفاع + التحريك يمين وشمال وفوق وتحت) ---
+generateSingleStickerHtml = function(code, itemName, itemPrice) {
+    const s = barcodeSettings;
+    const imgSrc = buildBarcodeDataUrl(code);
+    const footerParts = [];
+    if (s.showCode) footerParts.push(code);
+    if (s.showPrice) footerParts.push(`${itemPrice} ج.م`);
+
+    const compHtml = s.showCompany
+        ? `<div style="font-size:${s.companyFontSize}px; font-weight:bold; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%; transform:translate(${s.offsetCompanyX || 0}px, ${s.offsetCompanyY || 0}px);">${COMPANY_INFO.name}</div>`
+        : '';
+
+    const nameHtml = s.showName
+        ? `<div style="font-size:${s.nameFontSize}px; font-weight:900; line-height:1.15; margin:0.5mm 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%; transform:translate(${s.offsetNameX || 0}px, ${s.offsetNameY || 0}px);">${itemName}</div>`
+        : '';
+
+    const barScaleW = Math.min(100, Math.max(30, Math.round((parseFloat(s.barWidth) || 1.5) * 55)));
+    const barH = parseInt(s.barHeight) || 28;
+
+    const barsHtml = imgSrc
+        ? `<div style="width:100%; display:flex; justify-content:center; align-items:center; overflow:visible; transform:translate(${s.offsetBarcodeX || 0}px, ${s.offsetBarcodeY || 0}px);">
+               <img src="${imgSrc}" alt="barcode" style="display:block; width:${barScaleW}%; height:${barH}px; object-fit:fill;">
+           </div>`
+        : `<div style="font-family:monospace; font-size:12px; font-weight:bold; letter-spacing:2px;">||| || ||| || |||</div>`;
+
+    const footerHtml = footerParts.length > 0
+        ? `<div style="font-size:${s.footerFontSize || 8.5}px; font-weight:900; line-height:1.1; margin-top:0.4mm; width:100%; transform:translate(${s.offsetFooterX || 0}px, ${s.offsetFooterY || 0}px);">${footerParts.join(' &nbsp;|&nbsp; ')}</div>`
+        : '';
+
+    return `
+        <div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff;">
+            ${compHtml}
+            ${nameHtml}
+            ${barsHtml}
+            ${footerHtml}
+        </div>
+    `;
+};
+// --- إصلاح نهائي ومضمون 100% للتحكم في شرط الباركود وجميع عناصر الاستيكر ---
+window.moveStickerPart = function(part, dx, dy) {
+    if (part === 'company') {
+        barcodeSettings.offsetCompanyX = (Number(barcodeSettings.offsetCompanyX) || 0) + dx;
+        barcodeSettings.offsetCompanyY = (Number(barcodeSettings.offsetCompanyY) || 0) + dy;
+    } else if (part === 'name') {
+        barcodeSettings.offsetNameX = (Number(barcodeSettings.offsetNameX) || 0) + dx;
+        barcodeSettings.offsetNameY = (Number(barcodeSettings.offsetNameY) || 0) + dy;
+    } else if (part === 'barcode') {
+        barcodeSettings.offsetBarcodeX = (Number(barcodeSettings.offsetBarcodeX) || 0) + dx;
+        barcodeSettings.offsetBarcodeY = (Number(barcodeSettings.offsetBarcodeY) || 0) + dy;
+    } else if (part === 'footer') {
+        barcodeSettings.offsetFooterX = (Number(barcodeSettings.offsetFooterX) || 0) + dx;
+        barcodeSettings.offsetFooterY = (Number(barcodeSettings.offsetFooterY) || 0) + dy;
+    }
+    if (typeof updateBarcodePreviewLive === 'function') updateBarcodePreviewLive();
+};
+
+window.nudgeBarcodeElement = window.moveStickerPart;
+
+window.generateSingleStickerHtml = function(code, itemName, itemPrice) {
+    const s = barcodeSettings;
+    const imgSrc = typeof buildBarcodeDataUrl === 'function' ? buildBarcodeDataUrl(code) : '';
+    const footerParts = [];
+    if (s.showCode) footerParts.push(code);
+    if (s.showPrice) footerParts.push(`${itemPrice} ج.م`);
+
+    const compX = Number(s.offsetCompanyX) || 0;
+    const compY = Number(s.offsetCompanyY) || 0;
+    const nameX = Number(s.offsetNameX) || 0;
+    const nameY = Number(s.offsetNameY) || 0;
+    const barX = Number(s.offsetBarcodeX) || 0;
+    const barY = Number(s.offsetBarcodeY) || 0;
+    const footX = Number(s.offsetFooterX) || 0;
+    const footY = Number(s.offsetFooterY) || 0;
+
+    // حساب عرض الشرط كنسبة مئوية واضحة (من 30% إلى 100%)
+    const barWidthPct = Math.min(100, Math.max(30, Math.round((parseFloat(s.barWidth) || 1.5) * 50)));
+    const barHeightPx = Math.max(10, parseInt(s.barHeight) || 28);
+
+    const compHtml = s.showCompany
+        ? `<div style="position:relative; left:${compX}px; top:${compY}px; font-size:${s.companyFontSize}px; font-weight:bold; line-height:1.1; white-space:nowrap; width:100%; text-align:center;">${COMPANY_INFO.name}</div>`
+        : '';
+
+    const nameHtml = s.showName
+        ? `<div style="position:relative; left:${nameX}px; top:${nameY}px; font-size:${s.nameFontSize}px; font-weight:900; line-height:1.15; margin:0.5mm 0; white-space:nowrap; width:100%; text-align:center;">${itemName}</div>`
+        : '';
+
+    const barsHtml = imgSrc
+        ? `<div style="position:relative; left:${barX}px; top:${barY}px; width:100%; text-align:center; line-height:0;">
+               <img src="${imgSrc}" alt="barcode" style="display:inline-block; width:${barWidthPct}%; height:${barHeightPx}px; object-fit:fill;">
+           </div>`
+        : `<div style="position:relative; left:${barX}px; top:${barY}px; font-family:monospace; font-size:14px; font-weight:bold; letter-spacing:2px;">||| || ||| || |||</div>`;
+
+    const footerHtml = footerParts.length > 0
+        ? `<div style="position:relative; left:${footX}px; top:${footY}px; font-size:${s.footerFontSize || 8.5}px; font-weight:900; line-height:1.1; margin-top:0.4mm; width:100%; text-align:center;">${footerParts.join(' &nbsp;|&nbsp; ')}</div>`
+        : '';
+
+    return `
+        <div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff; overflow:hidden;">
+            ${compHtml}
+            ${nameHtml}
+            ${barsHtml}
+            ${footerHtml}
+        </div>
+    `;
+};
+// --- ربط مباشر 100% لسُمك (عرض) وارتفاع شرط الباركود في المعاينة الحية والطباعة ---
+window.generateSingleStickerHtml = function(code, itemName, itemPrice) {
+    const s = barcodeSettings;
+    const imgSrc = typeof buildBarcodeDataUrl === 'function' ? buildBarcodeDataUrl(code) : '';
+    const footerParts = [];
+    if (s.showCode) footerParts.push(code);
+    if (s.showPrice) footerParts.push(`${itemPrice} ج.م`);
+
+    const compX = Number(s.offsetCompanyX) || 0;
+    const compY = Number(s.offsetCompanyY) || 0;
+    const nameX = Number(s.offsetNameX) || 0;
+    const nameY = Number(s.offsetNameY) || 0;
+    const barX = Number(s.offsetBarcodeX) || 0;
+    const barY = Number(s.offsetBarcodeY) || 0;
+    const footX = Number(s.offsetFooterX) || 0;
+    const footY = Number(s.offsetFooterY) || 0;
+
+    // ربط مباشر: سُمك الشرط يتحكم في العرض (من 20% إلى 100%)، وارتفاع الشرط يتحكم في الطول بالبكسل
+    const rawThickness = parseFloat(s.barWidth) || 1.5;
+    const barWidthPct = Math.min(100, Math.max(20, Math.round(rawThickness * 50)));
+    const barHeightPx = Math.min(80, Math.max(8, parseInt(s.barHeight) || 28));
+
+    const compHtml = s.showCompany
+        ? `<div style="position:relative; left:${compX}px; top:${compY}px; font-size:${s.companyFontSize}px; font-weight:bold; line-height:1.1; white-space:nowrap; width:100%; text-align:center;">${COMPANY_INFO.name}</div>`
+        : '';
+
+    const nameHtml = s.showName
+        ? `<div style="position:relative; left:${nameX}px; top:${nameY}px; font-size:${s.nameFontSize}px; font-weight:900; line-height:1.15; margin:0.5mm 0; white-space:nowrap; width:100%; text-align:center;">${itemName}</div>`
+        : '';
+
+    const barsHtml = imgSrc
+        ? `<div style="position:relative; left:${barX}px; top:${barY}px; width:100%; text-align:center; line-height:0;">
+               <img src="${imgSrc}" alt="barcode" style="display:inline-block; width:${barWidthPct}% !important; height:${barHeightPx}px !important; max-width:none !important; max-height:none !important; object-fit:fill !important;">
+           </div>`
+        : `<div style="position:relative; left:${barX}px; top:${barY}px; width:${barWidthPct}%; height:${barHeightPx}px; line-height:${barHeightPx}px; margin:0 auto; font-family:monospace; font-size:${Math.max(10, Math.round(barHeightPx * 0.7))}px; font-weight:900; letter-spacing:${Math.max(1, Math.round(rawThickness * 2))}px; overflow:hidden;">||| || ||| || |||</div>`;
+
+    const footerHtml = footerParts.length > 0
+        ? `<div style="position:relative; left:${footX}px; top:${footY}px; font-size:${s.footerFontSize || 8.5}px; font-weight:900; line-height:1.1; margin-top:0.4mm; width:100%; text-align:center;">${footerParts.join(' &nbsp;|&nbsp; ')}</div>`
+        : '';
+
+    return `
+        <div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff; overflow:hidden;">
+            ${compHtml}
+            ${nameHtml}
+            ${barsHtml}
+            ${footerHtml}
+        </div>
+    `;
+};
+// --- تأمين تحميل مكتبة JsBarcode الحقيقية وضمان قراءة مسدس الاسكانر 100% ---
+(function ensureScannerReadableBarcode() {
+    if (typeof JsBarcode === 'undefined' && !document.getElementById('jsbarcode-cdn-lib')) {
+        const s = document.createElement('script');
+        s.id = 'jsbarcode-cdn-lib';
+        s.src = 'https://jsdelivr.net';
+        s.onload = function() {
+            if (typeof updateBarcodePreviewLive === 'function' && document.getElementById('barcodeDesignerModal')?.style.display === 'flex') {
+                updateBarcodePreviewLive();
+            }
         };
+        document.head.appendChild(s);
+    }
+
+    // ضمان توليد صورة باركود CODE128 حقيقية بهوامش بيضاء (Quiet Zone) ليقرأها الاسكانر فوراً
+    window.buildBarcodeDataUrl = function(codeText) {
+        const s = barcodeSettings;
+        const canvas = document.createElement('canvas');
+        if (typeof JsBarcode === 'function') {
+            try {
+                JsBarcode(canvas, String(codeText || '100025').trim(), {
+                    format: 'CODE128',
+                    width: Math.max(1.2, parseFloat(s.barWidth) || 1.5),
+                    height: Math.max(20, parseInt(s.barHeight) || 30),
+                    displayValue: false,
+                    margin: 6, // هامش أبيض ضروري لبداية ونهاية قراءة الاسكانر
+                    background: '#ffffff',
+                    lineColor: '#000000'
+                });
+                return canvas.toDataURL('image/png');
+            } catch (e) {}
+        }
+        return '';
+    };
+})();
+// --- محرك توليد باركود CODE128 حقيقي مدمج بالكامل (يعمل أوفلاين 100% بدون نت أو ملفات خارجية) ---
+(function installBuiltinOfflineCode128Engine() {
+    const CODE128_PATTERNS = [
+        "11011001100","11001101100","11001100110","10010011000","10010001100","10001001100",
+        "10011001000","10011000100","10001100100","11001001000","11001000100","11000100100",
+        "10110011100","10011011100","10011001110","10111001100","10011101100","10011100110",
+        "11001110010","11001011100","11001001110","11011100100","11001110100","11101101110",
+        "11101001100","11100101100","11100100110","11101100100","11100110100","11100110010",
+        "11011011000","11011000110","11000110110","10100011000","10001011000","10001000110",
+        "10110001000","10001101000","10001100010","11010001000","11000101000","11000100010",
+        "10110111000","10110001110","10001101110","10111011000","10111000110","10001110110",
+        "11101110110","11010001110","11000101110","11011101000","11011100010","11011101110",
+        "11101011000","11101000110","11100010110","11101101000","11101100010","11100011010",
+        "11101111010","11001000010","11110001010","10100110000","10100001100","10010110000",
+        "10010000110","10000101100","10000100110","10110010000","10110000100","10011010000",
+        "10011000010","10000110100","10000110010","11000010010","11001010000","11110111010",
+        "11000010100","10001111010","10100111100","10010111100","10010011110","10111100100",
+        "10011110100","10011110010","11110100100","11110010100","11110010010","11011011110",
+        "11011110110","11110110110","10101111000","10100011110","10001011110","10111101000",
+        "10111100010","11110101000","11110100010","10111011110","10111101110","11101011110",
+        "11110101110","11010000100","11010010000","11010011100","1100011101011"
+    ];
+
+    function encodeCode128B(text) {
+        const str = String(text || '100001').replace(/[^\x20-\x7E]/g, '0');
+        let checksum = 104; // Start Code B
+        let bits = CODE128_PATTERNS[104];
+
+        for (let i = 0; i < str.length; i++) {
+            const val = str.charCodeAt(i) - 32;
+            checksum += val * (i + 1);
+            bits += CODE128_PATTERNS[val];
+        }
+
+        const checkDigit = checksum % 103;
+        bits += CODE128_PATTERNS[checkDigit];
+        bits += CODE128_PATTERNS[106]; // Stop pattern
+        return bits;
+    }
+
+    window.buildBarcodeDataUrl = function(codeText) {
+        const s = typeof barcodeSettings !== 'undefined' ? barcodeSettings : { barWidth: 1.5, barHeight: 30 };
+        const bits = encodeCode128B(codeText);
+        const unitW = Math.max(1, Math.round(parseFloat(s.barWidth) || 2));
+        const height = Math.max(20, parseInt(s.barHeight) || 32);
+        const quietZone = 10 * unitW;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = (bits.length * unitW) + (quietZone * 2);
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = '#000000';
+        for (let i = 0; i < bits.length; i++) {
+            if (bits[i] === '1') {
+                ctx.fillRect(quietZone + (i * unitW), 0, unitW, height);
+            }
+        }
+        return canvas.toDataURL('image/png');
+    };
+})();
+// --- إخفاء رأس وتذييل المتصفح (التاريخ واللينك) عند طباعة الباركود ---
+(function enforceZeroMarginBarcodePrint() {
+    const styleId = 'barcode-zero-margin-print-style';
+    if (!document.getElementById(styleId)) {
+        const st = document.createElement('style');
+        st.id = styleId;
+        st.innerHTML = `
+            @media print {
+                @page {
+                    margin: 0 !important;
+                }
+                body {
+                    margin: 0 !important;
+                    padding: 0 !important;
+                }
+            }
+        `;
+        document.head.appendChild(st);
     }
 })();
