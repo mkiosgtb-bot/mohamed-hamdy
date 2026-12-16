@@ -9603,3 +9603,10 @@ barcodeSettings.orientationMode = barcodeSettings.orientationMode || 'horizontal
         setTimeout(() => window.print(), 120);
     };
 })();
+// --- تأكيد حفظ اتجاه طباعة الباركود مع باقي الإعدادات ---
+const _prevSaveBcDesigner = saveBarcodeDesignerChanges;
+saveBarcodeDesignerChanges = function() {
+    const sel = document.getElementById('bc_orientationMode');
+    if (sel) barcodeSettings.orientationMode = sel.value;
+    _prevSaveBcDesigner();
+};
