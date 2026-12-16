@@ -8658,3 +8658,211 @@ importBackup = function(event) {
     };
     reader.readAsText(file);
 };
+// --- تسريع العرض والبحث بعد تحميل الملفات الكبيرة (بدون لمس saveAll أو تأخير الحفظ نهائياً) ---
+(function safeDisplaySpeedBooster() {
+    // 1. تفريغ القوائم المنسدلة الضخمة (datalist) واستبدالها ببحث فوري يجلب 20 نتيجة فقط عند الكتابة
+    const listIds = [
+        'saleCodeList', 'saleNameList', 'purchaseCodeList', 'purchaseNameList',
+        'saleReturnCodeList', 'saleReturnNameList', 'purchaseReturnCodeList', 'purchaseReturnNameList'
+    ];
+    listIds.forEach(id => {
+        const dl = document.getElementById(id);
+        if (dl && (products || []).length > 300) dl.innerHTML = '';
+    });
+
+    function setupLightAutocomplete(inputId, listId, searchCode) {
+        const inp = document.getElementById(inputId);
+        const dl = document.getElementById(listId);
+        if (!inp || !dl || inp.dataset.lightAcBound) return;
+        inp.dataset.lightAcBound = '1';
+
+        inp.addEventListener('input', function() {
+            if ((products || []).length <= 300) return;
+            const q = this.value.trim().toLowerCase();
+            if (q.length < 2) {
+                dl.innerHTML = '';
+                return;
+            }
+            const hits = [];
+            for (let i = 0; i < products.length; i++) {
+                const p = products[i];
+                const txt = searchCode ? String(p.code || '').toLowerCase() : String(p.name || '').toLowerCase();
+                if (txt.indexOf(q) !== -1) {
+                    hits.push(p);
+                    if (hits.length >= 20) break;
+                }
+            }
+            dl.innerHTML = hits.map(p =>
+                searchCode
+                    ? `<option value="${p.code}">${p.name}</option>`
+                    : `<option value="${p.name}">${p.code}</option>`
+            ).join('');
+        });
+    }
+
+    setupLightAutocomplete('sale_code', 'saleCodeList', true);
+    setupLightAutocomplete('sale_name', 'saleNameList', false);
+    setupLightAutocomplete('purchase_code', 'purchaseCodeList', true);
+    setupLightAutocomplete('purchase_name', 'purchaseNameList', false);
+    setupLightAutocomplete('saleReturn_code', 'saleReturnCodeList', true);
+    setupLightAutocomplete('saleReturn_name', 'saleReturnNameList', false);
+    setupLightAutocomplete('purchaseReturn_code', 'purchaseReturnCodeList', true);
+    setupLightAutocomplete('purchaseReturn_name', 'purchaseReturnNameList', false);
+
+    // 2. رسم أسرع 50 صنف فقط في جدول المخزن لمنع ثقل المتصفح مع آلاف البنود
+    filterInventory = function() {
+        const tbody = document.getElementById('inventoryBody');
+        if (!tbody) return;
+
+        const searchEl = document.getElementById('inventorySearch');
+        const query = searchEl ? searchEl.value.trim().toLowerCase() : '';
+        const onlyLow = (typeof showOnlyLowStock !== 'undefined' && showOnlyLowStock);
+
+        const slice = [];
+        let matchedTotal = 0;
+        let lowCount = 0;
+
+        for (let i = 0; i < products.length; i++) {
+            const p = products[i];
+            const totalQty = (p.stockMain || 0) + (p.stockSub || 0);
+            if (totalQty <= 5) lowCount++;
+            if (onlyLow && totalQty > 5) continue;
+
+            const codeStr = String(p.code || '').toLowerCase();
+            const nameStr = String(p.name || '').toLowerCase();
+            if (!query || codeStr.indexOf(query) !== -1 || nameStr.indexOf(query) !== -1) {
+                matchedTotal++;
+                if (slice.length < 50) slice.push(p);
+            }
+        }
+
+        const lowBtn = document.getElementById('btnLowStockFilter');
+        if (lowBtn) {
+            lowBtn.innerHTML = onlyLow
+                ? `<i class="bi bi-eye"></i> عرض الكل (${lowCount})`
+                : `<i class="bi bi-exclamation-triangle-fill"></i> نواقص المخزن (${lowCount})`;
+        }
+
+        if (slice.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="14" style="color:#64748b; padding:15px;">لا توجد أصناف مطابقة للبحث.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = slice.map(p => {
+            const totalQty = (p.stockMain || 0) + (p.stockSub || 0);
+            const avgCost = typeof getProductAvgCost === 'function' ? getProductAvgCost(p) : (p.buyPrice || 0);
+            const totalCost = totalQty * avgCost;
+            const safeName = String(p.name || '').replace(/'/g, "\\'");
+            const rowBg = totalQty <= 5 ? 'background:#fef2f2;' : '';
+
+            return `<tr style="${rowBg}">
+                <td>${p.code}</td>
+                <td><strong>${p.name}</strong></td>
+                <td>${p.stockMain || 0}</td>
+                <td>${p.stockSub || 0}</td>
+                <td><strong style="${totalQty <= 5 ? 'color:#dc2626;' : ''}">${totalQty}</strong></td>
+                <td>${(p.buyPrice || 0).toFixed(2)}</td>
+                <td style="color:#0369a1; font-weight:bold;">${avgCost.toFixed(2)}</td>
+                <td>${(p.wholesalePrice || p.sellPrice || 0).toFixed(2)}</td>
+                <td>${(p.sellPrice || 0).toFixed(2)}</td>
+                <td><strong style="color:#16a34a;">${totalCost.toFixed(2)} ج.م</strong></td>
+                <td><button class="btn-primary" onclick="editInventoryItem('${p.code}')"><i class="bi bi-pencil-square"></i> تعديل</button></td>
+                <td><button class="btn-save" onclick="printProductBarcode('${p.code}', '${safeName}', ${totalQty})"><i class="bi bi-upc-scan"></i> باركود</button></td>
+                <td><button class="btn-clear" onclick="deleteInventoryItem('${p.code}')"><i class="bi bi-trash"></i> حذف</button></td>
+                <td><button type="button" class="btn-primary" style="background:#0f4c81; padding:5px 9px; font-size:0.82rem;" onclick="openProductMovementCard('${p.code}')"><i class="bi bi-clock-history"></i> الحركة</button></td>
+            </tr>`;
+        }).join('') + (matchedTotal > 50 ? `<tr><td colspan="14" style="background:#eff6ff; color:#1e3a8a; font-weight:bold; padding:10px;">عرض أسرع 50 صنف من إجمالي (${matchedTotal}) صنف — اكتب في البحث بالأعلى للوصول الفوري.</td></tr>` : '');
+    };
+
+    filterInventory();
+})();
+// --- ضبط حذف وتعديل بنود المشتريات ليخصم كمية المشتريات فقط ويبقي على رصيد المخزن السابق ---
+(function protectInventoryStockOnPurchaseDelete() {
+    // 1. حماية دالة حذف البند من الفاتورة (removeCartItem) عند حذف بند مشتريات
+    const _origRemoveCartItem = removeCartItem;
+    removeCartItem = function(mode, index) {
+        if (mode !== 'purchase') {
+            return _origRemoveCartItem(mode, index);
+        }
+
+        const itemToRemove = (carts.purchase || [])[index];
+        if (!itemToRemove) return;
+
+        // حفظ نسخة من الصنف قبل الحذف في حال قام الكود الأصلي بحذفه من مصفوفة products
+        const prodBefore = (products || []).find(p => String(p.code).trim() === String(itemToRemove.code).trim());
+        const snapshotBefore = prodBefore ? JSON.parse(JSON.stringify(prodBefore)) : null;
+        const warehouse = document.getElementById('purchaseWarehouse') ? document.getElementById('purchaseWarehouse').value : 'main';
+        const removedQty = parseFloat(itemToRemove.qty) || 0;
+
+        // تنفيذ الحذف الطبيعي للفاتورة والعميل والخزينة
+        _origRemoveCartItem(mode, index);
+
+        // التأكد أن الصنف ما زال موجوداً في المخزن وأن رصيده = الرصيد قبل الحذف مطروحاً منه كمية البند المحذوف فقط
+        if (snapshotBefore) {
+            let prodAfter = (products || []).find(p => String(p.code).trim() === String(itemToRemove.code).trim());
+            if (!prodAfter) {
+                // إذا قام الكود الأصلي بحذف الصنف بالكامل، نعيده فوراً ونخصم كمية المشتريات المحذوفة فقط
+                prodAfter = snapshotBefore;
+                if (warehouse === 'main') {
+                    prodAfter.stockMain = Math.max(0, (parseFloat(snapshotBefore.stockMain) || 0) - removedQty);
+                } else {
+                    prodAfter.stockSub = Math.max(0, (parseFloat(snapshotBefore.stockSub) || 0) - removedQty);
+                }
+                products.push(prodAfter);
+            } else {
+                // التأكد أن الرصيد في المخزن مضبوط بالمللي (الرصيد السابق - الكمية المحذوفة فقط)
+                if (warehouse === 'main') {
+                    prodAfter.stockMain = Math.max(0, (parseFloat(snapshotBefore.stockMain) || 0) - removedQty);
+                } else {
+                    prodAfter.stockSub = Math.max(0, (parseFloat(snapshotBefore.stockSub) || 0) - removedQty);
+                }
+            }
+            saveAll();
+        }
+    };
+
+    // 2. حماية دالة عكس تأثير الفاتورة (revertInvoiceEffects) عند مسح فاتورة مشتريات بالكامل
+    if (typeof revertInvoiceEffects === 'function') {
+        const _origRevertEffects = revertInvoiceEffects;
+        revertInvoiceEffects = function(inv) {
+            if (!inv || inv.type !== 'مشتريات') {
+                return _origRevertEffects(inv);
+            }
+
+            // أخذ لقطة لجميع أصناف الفاتورة قبل عكس التأثير
+            const snapshots = {};
+            (inv.items || []).forEach(it => {
+                const p = (products || []).find(pr => String(pr.code).trim() === String(it.code).trim());
+                if (p) {
+                    snapshots[String(it.code).trim()] = {
+                        prod: JSON.parse(JSON.stringify(p)),
+                        qty: parseFloat(it.qty) || 0
+                    };
+                }
+            });
+
+            _origRevertEffects(inv);
+
+            // استعادة أي صنف تم حذفه بالخطأ وخصم كمية الفاتورة فقط من رصيده السابق
+            Object.keys(snapshots).forEach(code => {
+                const info = snapshots[code];
+                let existing = (products || []).find(pr => String(pr.code).trim() === code);
+                if (!existing) {
+                    existing = info.prod;
+                    if (inv.warehouse === 'main') {
+                        existing.stockMain = Math.max(0, (parseFloat(info.prod.stockMain) || 0) - info.qty);
+                    } else {
+                        existing.stockSub = Math.max(0, (parseFloat(info.prod.stockSub) || 0) - info.qty);
+                    }
+                    products.push(existing);
+                } else {
+                    if (inv.warehouse === 'main') {
+                        existing.stockMain = Math.max(0, (parseFloat(info.prod.stockMain) || 0) - info.qty);
+                    } else {
+                        existing.stockSub = Math.max(0, (parseFloat(info.prod.stockSub) || 0) - info.qty);
+                    }
+                }
+            });
+        };
+    }
+})();
