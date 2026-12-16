@@ -9480,3 +9480,126 @@ window.generateSingleStickerHtml = function(code, itemName, itemPrice) {
         document.head.appendChild(st);
     }
 })();
+// --- إضافة خيار التحكم المباشر في اتجاه الطباعة (بالعرض / بالطول) داخل إعدادات الباركود ---
+barcodeSettings.orientationMode = barcodeSettings.orientationMode || 'horizontal';
+
+(function upgradeBarcodeOrientationControl() {
+    // 1. حقن قائمة اختيار الاتجاه داخل نافذة مصمم الباركود عند فتحها
+    const _prevOpenDesigner = openBarcodeDesignerModal;
+    openBarcodeDesignerModal = function() {
+        _prevOpenDesigner();
+
+        const previewBox = document.getElementById('barcodeLivePreviewBox');
+        if (!previewBox || document.getElementById('bc_orientationMode')) return;
+
+        const barWrap = document.createElement('div');
+        barWrap.style.cssText = 'margin-bottom:10px; background:#eff6ff; padding:8px 12px; border-radius:8px; border:1px solid #93c5fd; display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap;';
+        barWrap.innerHTML = `
+            <label for="bc_orientationMode" style="font-weight:bold; color:#1e3a8a; font-size:0.9rem;">
+                <i class="bi bi-arrow-repeat"></i> اتجاه طباعة الاستيكر:
+            </label>
+            <select id="bc_orientationMode" onchange="updateBarcodePreviewLive()" style="padding:6px 12px; border:2px solid #2563eb; border-radius:6px; font-weight:bold; color:#1e3a8a; background:#fff; cursor:pointer;">
+                <option value="horizontal" ${barcodeSettings.orientationMode === 'horizontal' ? 'selected' : ''}>↔️ بالعرض الطبيعي (استيكر واحد أفقي)</option>
+                <option value="vertical_rotate" ${barcodeSettings.orientationMode === 'vertical_rotate' ? 'selected' : ''}>↕️ بالطول (لف محتوى الاستيكر 90 درجة)</option>
+                <option value="swap_dims" ${barcodeSettings.orientationMode === 'swap_dims' ? 'selected' : ''}>🔄 عكس العرض والارتفاع (25×50 بدل 50×25)</option>
+            </select>
+        `;
+        previewBox.parentNode.parentNode.insertBefore(barWrap, previewBox.parentNode.nextSibling);
+    };
+
+    // 2. تحديث المعاينة الحية لتعكس الاتجاه المختار فوراً
+    const _prevUpdatePreview = updateBarcodePreviewLive;
+    updateBarcodePreviewLive = function() {
+        const sel = document.getElementById('bc_orientationMode');
+        if (sel) barcodeSettings.orientationMode = sel.value;
+
+        _prevUpdatePreview();
+
+        const previewBox = document.getElementById('barcodeLivePreviewBox');
+        if (!previewBox) return;
+
+        const w = barcodeSettings.widthMm;
+        const h = barcodeSettings.heightMm;
+        const mode = barcodeSettings.orientationMode;
+
+        if (mode === 'swap_dims') {
+            previewBox.style.width = `${h}mm`;
+            previewBox.style.height = `${w}mm`;
+        } else {
+            previewBox.style.width = `${w}mm`;
+            previewBox.style.height = `${h}mm`;
+        }
+
+        const inner = previewBox.querySelector('.single-barcode-sticker');
+        if (inner) {
+            inner.style.transform = mode === 'vertical_rotate' ? 'rotate(90deg)' : 'none';
+        }
+    };
+
+    // 3. تطبيق الاتجاه المختار عند الطباعة الفعلية على استيكر واحد بدون سحب استيكر ثانٍ
+    printProductBarcode = function(code, name, defaultQty) {
+        const prod = (products || []).find(p => String(p.code).trim() === String(code).trim());
+        const itemName = name || (prod ? prod.name : 'صنف');
+        const itemPrice = prod ? (parseFloat(prod.sellPrice) || 0).toFixed(2) : '0.00';
+
+        const qtyInput = prompt(`طباعة باركود للصنف: ${itemName}\nأدخل عدد الاستيكرات المطلوب طباعتها:`, defaultQty && defaultQty > 0 ? String(defaultQty) : '1');
+        if (qtyInput === null) return;
+        const copies = Math.max(1, parseInt(qtyInput) || 1);
+
+        const rawW = parseFloat(barcodeSettings.widthMm) || 50;
+        const rawH = parseFloat(barcodeSettings.heightMm) || 25;
+        const mode = barcodeSettings.orientationMode || 'horizontal';
+
+        const pageW = mode === 'swap_dims' ? rawH : rawW;
+        const pageH = mode === 'swap_dims' ? rawW : rawH;
+        const safeH = Math.max(10, pageH - 2);
+
+        if (typeof setDynamicPageRule === 'function') {
+            setDynamicPageRule(`
+                @page {
+                    size: ${pageW}mm ${pageH}mm;
+                    margin: 0mm !important;
+                }
+                @media print {
+                    html, body {
+                        width: ${pageW}mm !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                    }
+                    .single-barcode-sticker {
+                        width: ${pageW}mm !important;
+                        height: ${safeH}mm !important;
+                        max-height: ${safeH}mm !important;
+                        box-sizing: border-box !important;
+                        padding: 0.5mm 1mm !important;
+                        margin: 0 !important;
+                        overflow: hidden !important;
+                        display: flex !important;
+                        flex-direction: column !important;
+                        justify-content: center !important;
+                        align-items: center !important;
+                        text-align: center !important;
+                        page-break-after: always !important;
+                        break-after: page !important;
+                        ${mode === 'vertical_rotate' ? 'transform: rotate(90deg) !important;' : ''}
+                    }
+                    .single-barcode-sticker:last-child {
+                        page-break-after: auto !important;
+                        break-after: auto !important;
+                    }
+                }
+            `);
+        }
+
+        let printDiv = document.getElementById('printArea') || Object.assign(document.createElement('div'), { id: 'printArea' });
+        document.body.appendChild(printDiv);
+
+        let stickersHtml = '';
+        for (let i = 0; i < copies; i++) {
+            stickersHtml += generateSingleStickerHtml(code, itemName, itemPrice);
+        }
+        printDiv.innerHTML = stickersHtml;
+
+        setTimeout(() => window.print(), 120);
+    };
+})();
