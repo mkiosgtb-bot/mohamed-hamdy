@@ -9660,3 +9660,239 @@ saveBarcodeDesignerChanges = function() {
         `;
     };
 })();
+// --- تفعيل وإصلاح استيراد الأصناف من ملف Excel/CSV أوفلاين 100% ---
+window.importProductsOfflineCSV = function() {
+    const oldInp = document.getElementById('offlineCsvFileInput');
+    if (oldInp) oldInp.remove();
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.id = 'offlineCsvFileInput';
+    fileInput.accept = '.csv,.txt';
+    fileInput.style.display = 'none';
+    document.body.appendChild(fileInput);
+
+    fileInput.onchange = function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const buffer = evt.target.result;
+                let text = new TextDecoder('utf-8').decode(buffer);
+                if (text.includes('\uFFFD')) {
+                    text = new TextDecoder('windows-1256').decode(buffer);
+                }
+                text = text.replace(/^\uFEFF/, '');
+
+                const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                if (lines.length < 2) {
+                    return alert('⚠️ الملف فارغ أو لا يحتوي على صفوف أصناف!');
+                }
+
+                const header = lines[0];
+                const sep = header.includes(';') ? ';' : (header.includes('\t') ? '\t' : ',');
+
+                const existingMap = new Map();
+                (products || []).forEach(p => existingMap.set(String(p.code).trim(), p));
+
+                let added = 0;
+                let updated = 0;
+
+                for (let i = 1; i < lines.length; i++) {
+                    const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+                    const name = cols[1] || '';
+                    if (!name) continue;
+
+                    const code = cols[0] || String(100000 + i);
+                    const qMain = parseFloat(cols[2]) || 0;
+                    const qSub = parseFloat(cols[3]) || 0;
+                    const buy = parseFloat(cols[4]) || 0;
+                    const whole = parseFloat(cols[5]) || parseFloat(cols[6]) || 0;
+                    const sell = parseFloat(cols[6]) || whole || 0;
+
+                    const ex = existingMap.get(code);
+                    if (ex) {
+                        ex.name = name;
+                        ex.stockMain = (ex.stockMain || 0) + qMain;
+                        ex.stockSub = (ex.stockSub || 0) + qSub;
+                        if (buy > 0) { ex.buyPrice = buy; ex.avgCost = buy; }
+                        if (whole > 0) ex.wholesalePrice = whole;
+                        if (sell > 0) ex.sellPrice = sell;
+                        updated++;
+                    } else {
+                        const obj = {
+                            code: code, name: name, stockMain: qMain, stockSub: qSub,
+                            buyPrice: buy, avgCost: buy, wholesalePrice: whole, sellPrice: sell
+                        };
+                        products.push(obj);
+                        existingMap.set(code, obj);
+                        added++;
+                    }
+                }
+
+                if (typeof window.saveProductsDirectMin === 'function') {
+                    window.saveProductsDirectMin();
+                } else {
+                    try { localStorage.setItem('erp_products', JSON.stringify(products)); } catch (err) {}
+                }
+
+                if (typeof filterInventory === 'function') filterInventory();
+                if (typeof updateExecutiveKPIs === 'function') updateExecutiveKPIs();
+
+                alert(`✅ تم استيراد الأصناف بنجاح!\n• أصناف جديدة: ${added}\n• أصناف محدّثة: ${updated}`);
+            } catch (err) {
+                alert('❌ خطأ في قراءة الملف: ' + err.message);
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    };
+
+    fileInput.click();
+};
+
+// ربط مباشر ونهائي لقائمة "أدوات المخزن" بكل خياراتها
+(function bindInventoryMenuFinal() {
+    const sel = document.getElementById('inventoryToolsSelect');
+    if (!sel) return;
+
+    sel.onchange = function() {
+        const val = this.value;
+        this.value = '';
+        if (val === 'export_excel' && typeof exportInventoryToExcelCSV === 'function') exportInventoryToExcelCSV();
+        else if (val === 'import_excel') window.importProductsOfflineCSV();
+        else if (val === 'download_tpl' && typeof downloadExcelImportTemplate === 'function') downloadExcelImportTemplate();
+        else if (val === 'check_unpriced' && typeof showUnpricedProductsAlert === 'function') showUnpricedProductsAlert();
+        else if (val === 'barcode_settings' && typeof openBarcodeDesignerModal === 'function') openBarcodeDesignerModal();
+    };
+})();
+// --- إعادة بناء قائمة أدوات المخزن بمستمع واحد نظيف + مستورد ملفات فوري ---
+(function rebuildCleanInventoryToolsMenu() {
+    // 1. إنشاء عنصر اختيار الملف مسبقاً في الصفحة لضمان استجابة المتصفح الفورية
+    let fileInput = document.getElementById('permanentOfflineCsvInput');
+    if (!fileInput) {
+        fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.id = 'permanentOfflineCsvInput';
+        fileInput.accept = '.csv,.txt';
+        fileInput.style.cssText = 'position:fixed; left:-9999px; top:-9999px; opacity:0;';
+        document.body.appendChild(fileInput);
+    }
+
+    fileInput.onchange = function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const buffer = evt.target.result;
+                let text = new TextDecoder('utf-8').decode(buffer);
+                if (text.includes('\uFFFD')) {
+                    text = new TextDecoder('windows-1256').decode(buffer);
+                }
+                text = text.replace(/^\uFEFF/, '');
+
+                const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                if (lines.length < 2) {
+                    fileInput.value = '';
+                    return alert('⚠️ الملف فارغ أو لا يحتوي على صفوف أصناف!');
+                }
+
+                const header = lines[0];
+                const sep = header.includes(';') ? ';' : (header.includes('\t') ? '\t' : ',');
+
+                const existingMap = new Map();
+                (products || []).forEach(p => existingMap.set(String(p.code).trim(), p));
+
+                let added = 0;
+                let updated = 0;
+
+                for (let i = 1; i < lines.length; i++) {
+                    const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+                    const name = cols[1] || '';
+                    if (!name) continue;
+
+                    const code = cols[0] || String(100000 + i);
+                    const qMain = parseFloat(cols[2]) || 0;
+                    const qSub = parseFloat(cols[3]) || 0;
+                    const buy = parseFloat(cols[4]) || 0;
+                    const whole = parseFloat(cols[5]) || parseFloat(cols[6]) || 0;
+                    const sell = parseFloat(cols[6]) || whole || 0;
+
+                    const ex = existingMap.get(code);
+                    if (ex) {
+                        ex.name = name;
+                        ex.stockMain = (ex.stockMain || 0) + qMain;
+                        ex.stockSub = (ex.stockSub || 0) + qSub;
+                        if (buy > 0) { ex.buyPrice = buy; ex.avgCost = buy; }
+                        if (whole > 0) ex.wholesalePrice = whole;
+                        if (sell > 0) ex.sellPrice = sell;
+                        updated++;
+                    } else {
+                        const obj = {
+                            code: code, name: name, stockMain: qMain, stockSub: qSub,
+                            buyPrice: buy, avgCost: buy, wholesalePrice: whole, sellPrice: sell
+                        };
+                        products.push(obj);
+                        existingMap.set(code, obj);
+                        added++;
+                    }
+                }
+
+                fileInput.value = '';
+
+                if (typeof window.saveProductsDirectMin === 'function') {
+                    window.saveProductsDirectMin();
+                } else {
+                    try { localStorage.setItem('erp_products', JSON.stringify(products)); } catch (err) {}
+                }
+
+                if (typeof filterInventory === 'function') filterInventory();
+                if (typeof updateExecutiveKPIs === 'function') updateExecutiveKPIs();
+
+                alert(`✅ تم استيراد الأصناف بنجاح!\n• أصناف جديدة: ${added}\n• أصناف محدّثة: ${updated}`);
+            } catch (err) {
+                fileInput.value = '';
+                alert('❌ خطأ في قراءة الملف: ' + err.message);
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    };
+
+    // 2. استبدال القائمة المنسدلة بنسخة نظيفة تماماً بمستمع واحد فقط
+    const oldSel = document.getElementById('inventoryToolsSelect');
+    if (!oldSel) return;
+
+    const cleanSel = document.createElement('select');
+    cleanSel.id = 'inventoryToolsSelect';
+    cleanSel.style.cssText = oldSel.style.cssText;
+    cleanSel.innerHTML = oldSel.innerHTML;
+    oldSel.parentNode.replaceChild(cleanSel, oldSel);
+
+    cleanSel.addEventListener('change', function() {
+        const val = this.value;
+        this.value = '';
+
+        if (val === 'import_excel') {
+            fileInput.click();
+        } else if (val === 'export_excel' && typeof exportInventoryToExcelCSV === 'function') {
+            exportInventoryToExcelCSV();
+        } else if (val === 'download_tpl' && typeof downloadExcelImportTemplate === 'function') {
+            downloadExcelImportTemplate();
+        } else if (val === 'check_unpriced' && typeof showUnpricedProductsAlert === 'function') {
+            showUnpricedProductsAlert();
+        } else if (val === 'barcode_settings' && typeof openBarcodeDesignerModal === 'function') {
+            openBarcodeDesignerModal();
+        }
+    });
+})();
+// --- إجبار المتصفح وتطبيق الديسك توب على سحب آخر تحديث من GitHub فوراً ---
+(function autoRefreshPwaCache() {
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.getRegistrations().then(regs => {
+            regs.forEach(reg => reg.update());
+        });
+    }
+})();
