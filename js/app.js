@@ -9896,3 +9896,123 @@ window.importProductsOfflineCSV = function() {
         });
     }
 })();
+// --- منع الصفحة البيضاء ورسالة (Wait) نهائياً عند تحميل أو استيراد آلاف البنود ---
+(function eliminateWhiteScreenAndWaitDialog() {
+    const fileInput = document.getElementById('permanentOfflineCsvInput');
+    if (!fileInput) return;
+
+    fileInput.onchange = function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = async function(evt) {
+            try {
+                const buffer = evt.target.result;
+                let text = new TextDecoder('utf-8').decode(buffer);
+                if (text.includes('\uFFFD')) {
+                    text = new TextDecoder('windows-1256').decode(buffer);
+                }
+                text = text.replace(/^\uFEFF/, '');
+
+                const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                if (lines.length < 2) {
+                    fileInput.value = '';
+                    return alert('⚠️ الملف فارغ أو لا يحتوي على صفوف أصناف!');
+                }
+
+                const replaceAll = confirm(
+                    'اختر طريقة استيراد ملف الإكسيل:\n\n' +
+                    '• اضغط [OK / موافق] لمسح المخزن القديم بالكامل وتنزيل الملف الجديد على نظافة.\n' +
+                    '• اضغط [Cancel / إلغاء] للإضافة وتحديث الكميات على الأصناف الموجودة حالياً.'
+                );
+
+                if (replaceAll) products.length = 0;
+
+                // إظهار شريط صغير جداً لمتابعة التقدم ومنع تجميد المتصفح
+                let toast = document.getElementById('antiFreezeToast');
+                if (!toast) {
+                    toast = document.createElement('div');
+                    toast.id = 'antiFreezeToast';
+                    toast.style.cssText = 'position:fixed; bottom:18px; left:18px; background:#1e3a8a; color:#fff; padding:10px 18px; border-radius:8px; font-weight:bold; z-index:999999; box-shadow:0 4px 15px rgba(0,0,0,0.25); font-size:0.9rem;';
+                    document.body.appendChild(toast);
+                }
+
+                const header = lines[0];
+                const sep = header.includes(';') ? ';' : (header.includes('\t') ? '\t' : ',');
+
+                const existingMap = new Map();
+                for (let k = 0; k < products.length; k++) {
+                    existingMap.set(String(products[k].code).trim(), products[k]);
+                }
+
+                let added = 0;
+                let updated = 0;
+                const total = lines.length;
+
+                // معالجة على دفعات كل 1500 سطر مع إراحة المتصفح لمنع رسالة Wait نهائياً
+                for (let i = 1; i < total; i++) {
+                    if (i % 1500 === 0) {
+                        toast.innerText = `⏳ جاري التحميل: ${i} من ${total}...`;
+                        await new Promise(r => setTimeout(r, 0));
+                    }
+
+                    const cols = lines[i].split(sep);
+                    const name = (cols[1] || '').replace(/^"|"$/g, '').trim();
+                    if (!name) continue;
+
+                    const code = (cols[0] || '').replace(/^"|"$/g, '').trim() || String(100000 + i);
+                    const qMain = parseFloat((cols[2] || '').replace(/^"|"$/g, '')) || 0;
+                    const qSub = parseFloat((cols[3] || '').replace(/^"|"$/g, '')) || 0;
+                    const buy = parseFloat((cols[4] || '').replace(/^"|"$/g, '')) || 0;
+                    const whole = parseFloat((cols[5] || '').replace(/^"|"$/g, '')) || parseFloat((cols[6] || '').replace(/^"|"$/g, '')) || 0;
+                    const sell = parseFloat((cols[6] || '').replace(/^"|"$/g, '')) || whole || 0;
+
+                    const ex = existingMap.get(code);
+                    if (ex) {
+                        ex.name = name;
+                        ex.stockMain = (ex.stockMain || 0) + qMain;
+                        ex.stockSub = (ex.stockSub || 0) + qSub;
+                        if (buy > 0) { ex.buyPrice = buy; ex.avgCost = buy; }
+                        if (whole > 0) ex.wholesalePrice = whole;
+                        if (sell > 0) ex.sellPrice = sell;
+                        updated++;
+                    } else {
+                        const obj = {
+                            code: code, name: name, stockMain: qMain, stockSub: qSub,
+                            buyPrice: buy, avgCost: buy, wholesalePrice: whole, sellPrice: sell
+                        };
+                        products.push(obj);
+                        existingMap.set(code, obj);
+                        added++;
+                    }
+                }
+
+                toast.innerText = '💾 جاري الحفظ السريع...';
+                await new Promise(r => setTimeout(r, 0));
+
+                fileInput.value = '';
+                localStorage.removeItem('erp_products');
+                localStorage.removeItem('erp_products_compact');
+
+                if (typeof window.saveProductsDirectMin === 'function') {
+                    window.saveProductsDirectMin();
+                } else {
+                    try { localStorage.setItem('erp_products', JSON.stringify(products)); } catch (err) {}
+                }
+
+                if (typeof filterInventory === 'function') filterInventory();
+                if (typeof updateExecutiveKPIs === 'function') updateExecutiveKPIs();
+
+                toast.remove();
+                alert(`✅ تم التحميل بسلاسة تامة بدون أي تجميد!\n• أصناف جديدة: ${added}\n• أصناف محدّثة: ${updated}`);
+            } catch (err) {
+                const t = document.getElementById('antiFreezeToast');
+                if (t) t.remove();
+                fileInput.value = '';
+                alert('❌ خطأ في قراءة الملف: ' + err.message);
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    };
+})();
