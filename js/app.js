@@ -10715,3 +10715,95 @@ document.addEventListener('change', function(e) {
 
     filterInventory();
 })();
+// =========================================================================
+// كود تيربو السرعة الفائقة (يلزق في آخر الملف القديم بدون مسح أي كود)
+// =========================================================================
+(function applyTurboSpeedPatch() {
+    // 1. منع انتظار الإنترنت عند الفتح أوفلاين
+    if (!navigator.onLine || location.protocol === 'file:') {
+        document.querySelectorAll('link[href^="http"], script[src^="http"]').forEach(function(el) { el.remove(); });
+    }
+
+    // 2. تقليم القوائم الضخمة لحظة الرسم فقط لـ 50 بند (مع الحفاظ على كل البيانات في البحث والحسابات)
+    let currentViewLimit = 50;
+
+    window.turboLoadMore = function() {
+        currentViewLimit += 50;
+        if (typeof renderAll === 'function') renderAll();
+    };
+
+    function wrapHeavyRenderFunction(fnName, tbodyId, colSpanCount) {
+        if (typeof window[fnName] !== 'function') return;
+        const origFn = window[fnName];
+        window[fnName] = function() {
+            const searchEl = document.getElementById('inventorySearch') || document.getElementById('auditSearchInput') || document.getElementById('itemHistorySearch');
+            const isSearching = searchEl && searchEl.value.trim().length > 0;
+
+            if (!isSearching && Array.isArray(window.products) && window.products.length > currentViewLimit) {
+                const fullProducts = window.products;
+                const remaining = fullProducts.length - currentViewLimit;
+                window.products = fullProducts.slice(0, currentViewLimit);
+                try {
+                    origFn.apply(this, arguments);
+                } finally {
+                    window.products = fullProducts;
+                }
+
+                const tbody = document.getElementById(tbodyId);
+                if (tbody && !tbody.querySelector('.turbo-more-row')) {
+                    const tr = document.createElement('tr');
+                    tr.className = 'turbo-more-row';
+                    const td = document.createElement('td');
+                    td.colSpan = colSpanCount;
+                    td.style.cssText = 'background:#eff6ff; color:#1e3a8a; font-weight:bold; padding:12px; text-align:center;';
+                    td.innerHTML = 'يتم عرض أول ' + currentViewLimit + ' بند من إجمالي (' + fullProducts.length + ') لسرعة الأداء &nbsp; <button type="button" class="btn-primary" style="padding:6px 14px;" onclick="turboLoadMore()">+ عرض المزيد (+50 من ' + remaining + ' متبقي)</button>';
+                    tr.appendChild(td);
+                    tbody.appendChild(tr);
+                }
+            } else {
+                origFn.apply(this, arguments);
+            }
+        };
+    }
+
+    // تطبيق التسريع على جدول المخزن وجدول الجرد
+    wrapHeavyRenderFunction('filterInventory', 'inventoryBody', 14);
+    wrapHeavyRenderFunction('renderInventoryAuditTable', 'auditTableBody', 8);
+
+    // 3. تسريع جدول سجل حركة الأصناف (عرض أحدث 50 حركة فقط)
+    if (typeof window.renderItemHistory === 'function') {
+        const origHist = window.renderItemHistory;
+        window.renderItemHistory = function() {
+            const qEl = document.getElementById('itemHistorySearch');
+            const isSearching = qEl && qEl.value.trim().length > 0;
+            if (!isSearching && Array.isArray(window.invoices) && window.invoices.length > 40) {
+                const fullInvoices = window.invoices;
+                window.invoices = fullInvoices.slice(0, 40);
+                try {
+                    origHist.apply(this, arguments);
+                } finally {
+                    window.invoices = fullInvoices;
+                }
+            } else {
+                origHist.apply(this, arguments);
+            }
+        };
+    }
+
+    // 4. منع تجمد المتصفح أثناء الحفظ المتكرر وتخفيف قائمة الاقتراحات
+    if (typeof window.renderAll === 'function') {
+        const origRenderAll = window.renderAll;
+        window.renderAll = function() {
+            origRenderAll.apply(this, arguments);
+            const dl = document.getElementById('productsDatalist');
+            if (dl && dl.children.length > 150) {
+                dl.innerHTML = (window.products || new Array()).slice(0, 150).map(function(p) {
+                    return '<option value="' + p.name + '">';
+                }).join('');
+            }
+        };
+    }
+
+    // تشغيل التحديث السريع فوراً
+    if (typeof window.filterInventory === 'function') window.filterInventory();
+})();
